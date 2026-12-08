@@ -691,9 +691,9 @@ function refreshSave(){
   for(const b of document.querySelectorAll('[data-save]')){
     const p=prods[+b.dataset.save];if(!p)continue;const e=findLib(p);
     b.hidden=!canSave();
-    if(!String(p.n).trim()){b.disabled=true;b.textContent='Name it to save'}
-    else if(same(p,e)){b.disabled=true;b.textContent='Saved in list'}
-    else{b.disabled=!!busy[e?e.id:'new'];b.textContent=e?'Update saved product':'Save to list'}
+    if(!String(p.n).trim()){b.disabled=true;b.textContent='Enter product name'}
+    else if(same(p,e)){b.disabled=true;b.textContent='Saved'}
+    else{b.disabled=!!busy[e?e.id:'new'];b.textContent=e?'Update product':'Save product'}
   }
 }
 function renderLib(){
