@@ -631,7 +631,7 @@ async function saveHistory(){
   try{
     const {data:head,error}=await supabaseClient.from('calculations').insert({owner_id:userId,calculation_name:name,calculation_data:snapshot}).select('id').single();
     if(error)throw error;
-    const items=snapshot.products.map(p=>({calculation_id:head.id,product_id:p.lib||null,quantity:Math.max(0,Math.round(p.q)),product_snapshot:{n:p.n,L:p.L,W:p.W,H:p.H,kg:p.kg,up:p.up,cm:p.cm}}));
+    const items=snapshot.products.map(p=>({calculation_id:head.id,product_id:typeof p.lib==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(p.lib)?p.lib:null,quantity:Math.max(0,Math.round(p.q)),product_snapshot:{n:p.n,L:p.L,W:p.W,H:p.H,kg:p.kg,up:p.up,cm:p.cm}}));
     const {error:itemError}=await supabaseClient.from('calculation_items').insert(items);
     if(itemError){await supabaseClient.from('calculations').delete().eq('id',head.id);throw itemError}
     $('historyName').value='';historyMsg('Calculation saved privately to your history.');await refreshHistory();
