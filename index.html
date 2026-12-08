@@ -143,6 +143,15 @@ ol.sum code{font:15px Barlow,sans-serif;font-variant-numeric:tabular-nums;backgr
     <div class="acts"><button class="pri" id="copy" type="button">Copy plan</button><button id="reset" type="button">Reset to example</button></div>
     <p class="note" id="copyMsg" aria-live="polite"></p>
   </section>
+  <section class="sec" id="historySec">
+    <h2>Calculation history</h2>
+    <div class="acts" style="align-items:end">
+      <label for="historyName" style="flex:1;min-width:180px">Calculation name<input type="text" id="historyName" maxlength="120" placeholder="e.g. Customer / shipment / date"></label>
+      <button type="button" class="pri" id="saveHistory">Save calculation</button>
+    </div>
+    <p class="note" id="historyMsg" aria-live="polite">Your saved calculations are private to this browser identity.</p>
+    <div id="historyList" class="scroll"></div>
+  </section>
   <section class="sec cols">
     <div id="contSec">
       <h2 id="contH">Container floor plan</h2>
@@ -194,6 +203,7 @@ ol.sum code{font:15px Barlow,sans-serif;font-variant-numeric:tabular-nums;backgr
       <button type="button" id="addc" style="align-self:end">Save</button>
     </div>
     <p class="note">Saved customers also keep the mixed-pallet setting. The three shown at first are samples.</p>
+    <p class="note" id="custMsg" aria-live="polite"></p>
   </div>
   <div class="panel">
     <h2>Pallet</h2>
@@ -220,6 +230,7 @@ ol.sum code{font:15px Barlow,sans-serif;font-variant-numeric:tabular-nums;backgr
 </div></main>
 <div id="bar" aria-hidden="true"><span><b id="bPal">0</b> pallets</span><span id="bInfo"></span></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -585,10 +596,75 @@ $('prods').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if
 $('addp').addEventListener('click',()=>{prods.push({n:'Product '+LET(prods.length),q:100,L:400,W:300,H:250,kg:8,up:true,cm:0});renderProds();render();$('pn'+(prods.length-1)).focus()});
 $('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-j]');if(!tr)return;sel=+tr.dataset.j;render()});
 $('tb').addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-j]');if(!tr||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();sel=+tr.dataset.j;render();const n=$('tb').querySelector(`tr[data-j="${sel}"]`);if(n)n.focus()});
-$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.x!==undefined){custs.splice(+b.dataset.x,1)}else{const c=custs[+b.dataset.i];setL('lim',c.h);setW('maxKg',c.kg);$('inc').checked=c.inc!==false;$('mix').checked=c.mix!==false;if(c.mp!==undefined)$('maxp').value=c.mp}sel=-1;render()});
-$('addc').addEventListener('click',()=>{const n=$('cname').value.trim();if(!n){$('cname').focus();return}custs.push({n,h:mm('lim'),kg:kg('maxKg'),inc:$('inc').checked,mix:$('mix').checked,mp:Math.max(0,Math.round(num('maxp')))});$('cname').value='';render()});
+$('chips').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.x!==undefined){const i=+b.dataset.x,c=custs[i];if(c&&c.id&&supabaseClient){const {error}=await supabaseClient.from('customers').delete().eq('id',c.id);if(error){$('custMsg').textContent='Could not delete customer preset. Please try again.';return}}custs.splice(i,1)}else{const c=custs[+b.dataset.i];if(!c)return;setL('lim',c.h);setW('maxKg',c.kg);$('inc').checked=c.inc!==false;$('mix').checked=c.mix!==false;if(c.mp!==undefined)$('maxp').value=c.mp}sel=-1;render()});
+$('addc').addEventListener('click',async()=>{const n=$('cname').value.trim();if(!n){$('cname').focus();return}const c={n,h:mm('lim'),kg:kg('maxKg'),inc:$('inc').checked,mix:$('mix').checked,mp:Math.max(0,Math.round(num('maxp')))};if(supabaseClient){$('addc').disabled=true;const {data,error}=await supabaseClient.from('customers').insert({...c,created_by:userId,updated_by:userId}).select().single();$('addc').disabled=false;if(error){$('custMsg').textContent='Could not save customer preset. Please try again.';return}custs.push(mapCustomer(data))}else custs.push(c);$('cname').value='';$('custMsg').textContent='Customer preset saved.';render()});
 $('cname').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('addc').click()}});
 $('reset').addEventListener('click',()=>{for(const id in DEF){const el=$(id);if(el.type==='checkbox')el.checked=DEF[id];else el.value=DEF[id]}prevL='mm';prevW='kg';custs=clone(SAMPLE);prods=clone(SPROD);floorOv={...FLOOR};syncFloor();sel=-1;renderProds();render()});
+// ---- Private calculation history (one anonymous Supabase identity per browser)
+const historyMsg=t=>{$('historyMsg').textContent=t};
+function historySnapshot(){
+  const inputs={};
+  for(const el of $('ctl').elements){
+    if(!el.id||el.id==='cname'||el.id==='fpos'||el.id==='libq'||el.dataset.i!==undefined)continue;
+    inputs[el.id]=el.type==='checkbox'?el.checked:el.value;
+  }
+  return {version:1,inputs,floorOv:{...floorOv},
+    products:prods.map(p=>({n:p.n,q:+p.q||0,L:+p.L||0,W:+p.W||0,H:+p.H||0,kg:+p.kg||0,up:!!p.up,cm:+p.cm||0,lib:p.lib||null})),
+    result:{pallets:R.pallets,mixedPallets:R.mixN,totalGrossKg:R.tot,tallestMm:R.tall,containers:R.cons}};
+}
+async function refreshHistory(){
+  if(!supabaseClient||!userId){$('historyList').textContent='History is unavailable until the database is connected.';return}
+  const {data,error}=await supabaseClient.from('calculations').select('id,calculation_name,created_at,calculation_data').order('created_at',{ascending:false}).limit(30);
+  if(error){historyMsg('Could not load calculation history.');console.error('History load failed',error);return}
+  const rows=data||[];
+  $('historyList').innerHTML=rows.length?'<table><thead><tr><th>Calculation</th><th>Date saved</th><th class="n">Pallets</th><th>Actions</th></tr></thead><tbody>'+rows.map(x=>{
+    const res=(x.calculation_data||{}).result||{};
+    return '<tr><td>'+esc(x.calculation_name)+'</td><td>'+esc(new Date(x.created_at).toLocaleString())+'</td><td class="n">'+fmt(+res.pallets||0)+'</td><td><button type="button" data-history-load="'+esc(x.id)+'">Load</button> <button type="button" data-history-delete="'+esc(x.id)+'">Delete</button></td></tr>';
+  }).join('')+'</tbody></table>':'<p class="note">No saved calculations yet.</p>';
+}
+async function saveHistory(){
+  if(!supabaseClient||!userId){historyMsg('Database is not connected. Cannot save history.');return}
+  const name=$('historyName').value.trim()||'Calculation '+new Date().toLocaleString();
+  const snapshot=historySnapshot();
+  if(!snapshot.products.length||snapshot.products.every(p=>p.q<=0)){historyMsg('Add a product quantity before saving this calculation.');return}
+  $('saveHistory').disabled=true;
+  try{
+    const {data:head,error}=await supabaseClient.from('calculations').insert({owner_id:userId,calculation_name:name,calculation_data:snapshot}).select('id').single();
+    if(error)throw error;
+    const items=snapshot.products.map(p=>({calculation_id:head.id,product_id:p.lib||null,quantity:Math.max(0,Math.round(p.q)),product_snapshot:{n:p.n,L:p.L,W:p.W,H:p.H,kg:p.kg,up:p.up,cm:p.cm}}));
+    const {error:itemError}=await supabaseClient.from('calculation_items').insert(items);
+    if(itemError){await supabaseClient.from('calculations').delete().eq('id',head.id);throw itemError}
+    $('historyName').value='';historyMsg('Calculation saved privately to your history.');await refreshHistory();
+  }catch(err){console.error('History save failed',err);historyMsg('Could not save this calculation. Check database policies and try again.')}
+  finally{$('saveHistory').disabled=false}
+}
+async function loadHistory(id){
+  const {data,error}=await supabaseClient.from('calculations').select('calculation_data').eq('id',id).single();
+  if(error){historyMsg('Could not load this calculation.');console.error(error);return}
+  const d=data&&data.calculation_data;
+  if(!d||d.version!==1||!d.inputs||!Array.isArray(d.products)){historyMsg('This saved calculation has an unsupported format.');return}
+  for(const [key,value] of Object.entries(d.inputs)){const el=$(key);if(!el||!el.form)continue;if(el.type==='checkbox')el.checked=!!value;else el.value=value}
+  floorOv=d.floorOv&&typeof d.floorOv==='object'?{...d.floorOv}:{...FLOOR};
+  prods=d.products.map(p=>({...p,q:+p.q||0,L:+p.L||0,W:+p.W||0,H:+p.H||0,kg:+p.kg||0,up:!!p.up,cm:+p.cm||0}));
+  prevL=uL();prevW=uW();syncFloor();sel=-1;renderProds();render();
+  historyMsg('Calculation loaded. Review the inputs and results before using the plan.');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+async function deleteHistory(id){
+  if(!confirm('Delete this saved calculation and its item records?'))return;
+  const {error:itemError}=await supabaseClient.from('calculation_items').delete().eq('calculation_id',id);
+  if(itemError){historyMsg('Could not delete calculation items.');return}
+  const {error}=await supabaseClient.from('calculations').delete().eq('id',id);
+  if(error){historyMsg('Could not delete this calculation.');return}
+  historyMsg('Calculation deleted from your private history.');await refreshHistory();
+}
+$('saveHistory').addEventListener('click',saveHistory);
+$('historyList').addEventListener('click',e=>{
+  const load=e.target.closest('[data-history-load]'),del=e.target.closest('[data-history-delete]');
+  if(load)loadHistory(load.dataset.historyLoad);
+  if(del)deleteHistory(del.dataset.historyDelete);
+});
+
 $('copy').addEventListener('click',async()=>{
   const G=R.G;
   const t=[`Limits: ${fL(G.lim)}${G.inc?' incl. pallet':' above pallet'}, max ${fW(G.mk)} gross, ${$('pT').selectedOptions[0].text}`,
@@ -598,13 +674,18 @@ $('copy').addEventListener('click',async()=>{
   try{await navigator.clipboard.writeText(t);$('copyMsg').textContent='Plan copied.'}catch(e){$('copyMsg').textContent='Copy was blocked by the browser.'}
 });
 
-// ---- saved products: shared database when the page has one, otherwise this browser
+// ---- Supabase shared data: products and customer presets
 const LKEY='pallet-lib-v1';
-let db=null,canW=null,lib=[],libReady=false,libRO=false;const busy={};
+const SUPABASE_URL='https://gvjzhgraugmodshjzcgy.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_P0Dy_qVm7dBFwpwcAAqzBQ_bzvPfOY';
+let supabaseClient=null,userId=null,lib=[],libReady=false,libRO=false;
+const busy={};
 const cleanP=d=>{if(!d||typeof d.n!=='string'||!d.n.trim())return null;const o={n:d.n.trim().slice(0,120)};for(const f of ['L','W','H','kg','cm']){const v=+d[f];if(!isFinite(v)||v<0)return null;o[f]=v}if(!(o.L>0&&o.W>0&&o.H>0))return null;o.cm=Math.round(o.cm);o.up=!!d.up;return o};
+const mapProduct=r=>({...cleanP({n:r.n,L:r.l,W:r.w,H:r.h,kg:r.kg,up:r.up,cm:r.cm}),id:r.id});
+const mapCustomer=r=>({id:r.id,n:r.n,h:+r.h,kg:+r.kg,inc:r.inc,mix:r.mix,mp:r.mp});
 const findLib=p=>lib.find(e=>e.id===p.lib)||lib.find(e=>e.n.toLowerCase()===String(p.n).trim().toLowerCase());
 const same=(p,e)=>!!e&&String(p.n).trim()===e.n&&['L','W','H','kg','cm'].every(f=>Math.abs(p[f]-e[f])<0.05)&&!!p.up===e.up;
-const canSave=()=>canW!==false&&!libRO&&libReady;
+const canSave=()=>!!supabaseClient&&!libRO&&libReady;
 const libNote=t=>{$('libMsg').textContent=t};
 function refreshSave(){
   for(const b of document.querySelectorAll('[data-save]')){
@@ -619,29 +700,34 @@ function renderLib(){
   const q=$('libq').value.trim().toLowerCase(),u=uL()==='in'?'in':uL();
   const rows=lib.filter(e=>!q||e.n.toLowerCase().includes(q)).sort((a,b)=>a.n.localeCompare(b.n));
   $('lib').innerHTML=rows.length?rows.map(e=>`<li><div><b>${esc(e.n)}</b><span>${dL(e.L)} × ${dL(e.W)} × ${dL(e.H)} ${u} · ${esc(fW(e.kg))}${e.up?'':' · can tip'}${e.cm?` · max ${e.cm} layers`:''}</span></div><button type="button" data-add="${esc(e.id)}">Add</button>${canSave()?`<button type="button" class="del" data-del="${esc(e.id)}" aria-label="Delete ${esc(e.n)} from the list">Delete</button>`:'<span></span>'}</li>`).join('')
-    :`<li class="empty">${!libReady?'Loading saved products…':q?'No saved product matches that name.':canSave()?'No saved products yet. Fill in a product below and press Save to list.':'No saved products yet.'}</li>`;
+    :`<li class="empty">${!libReady?'Connecting to shared products…':q?'No saved product matches that name.':canSave()?'No saved products yet. Fill in a product below and press Save to list.':'Saved products are not connected.'}</li>`;
   refreshSave();
 }
-function failMsg(e,what){const c=e&&e.code;
-  if(c==='invalid_argument'){libRO=true;renderLib();return 'You can pick saved products, but your access to this page does not let you change the list.'}
-  if(c==='quota_exceeded')return 'The saved list is full. Delete products you no longer load, then try again.';
-  return `Couldn't ${what} just now. Try again in a moment.`}
+function failMsg(e,what){console.error('Supabase '+what,e);return `Could not ${what}. Check your connection and try again.`}
+async function refreshProducts(){
+  const {data,error}=await supabaseClient.from('products').select('*').order('n');
+  if(error)throw error;
+  lib=(data||[]).map(mapProduct).filter(x=>x.n);
+  libReady=true;renderLib();
+}
 async function saveProd(i){
-  const p=prods[i];if(!p||!String(p.n).trim())return;const e=findLib(p),key=e?e.id:'new';if(busy[key])return;
-  const data={n:String(p.n).trim().slice(0,120),L:p.L,W:p.W,H:p.H,kg:p.kg,up:!!p.up,cm:p.cm||0,at:Date.now()};
+  const p=prods[i];if(!p||!String(p.n).trim()||!supabaseClient)return;
+  const e=findLib(p),key=e?e.id:'new';if(busy[key])return;
+  const data={n:String(p.n).trim().slice(0,120),l:p.L,w:p.W,h:p.H,kg:p.kg,up:!!p.up,cm:p.cm||0,updated_by:userId};
   busy[key]=true;refreshSave();
   try{
-    if(db){const ref=e?db.collection('products').doc(e.id):db.collection('products').doc();await ref.set(data);p.lib=ref.id;
-      const o=cleanP(data);const k=lib.findIndex(x=>x.id===ref.id);if(k>=0)lib[k]={...o,id:ref.id};else lib.push({...o,id:ref.id})}
-    else{const id=e?e.id:'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);const o={...cleanP(data),id};const k=lib.findIndex(x=>x.id===id);if(k>=0)lib[k]=o;else lib.push(o);p.lib=id;localStorage.setItem(LKEY,JSON.stringify(lib))}
-    libNote(`${e?'Updated':'Saved'} ${data.n}.`);save();
-  }catch(err){libNote(failMsg(err,'save it'))}
+    let result;
+    if(e){result=await supabaseClient.from('products').update(data).eq('id',e.id).select().single()}
+    else{result=await supabaseClient.from('products').insert({...data,created_by:userId}).select().single()}
+    if(result.error)throw result.error;
+    p.lib=result.data.id;await refreshProducts();libNote(`${e?'Updated':'Saved'} ${data.n}.`);save();
+  }catch(err){libNote(failMsg(err,'save the product'))}
   finally{delete busy[key];renderLib()}
 }
 async function delProd(id){
-  const e=lib.find(x=>x.id===id);if(!e||busy[id])return;busy[id]=true;
-  try{if(db)await db.collection('products').doc(id).delete();lib=lib.filter(x=>x.id!==id);if(!db)localStorage.setItem(LKEY,JSON.stringify(lib));libNote(`Deleted ${e.n} from the list. Products already on this order stay.`)}
-  catch(err){libNote(failMsg(err,'delete it'))}
+  const e=lib.find(x=>x.id===id);if(!e||busy[id]||!supabaseClient)return;busy[id]=true;
+  try{const {error}=await supabaseClient.from('products').delete().eq('id',id);if(error)throw error;lib=lib.filter(x=>x.id!==id);libNote(`Deleted ${e.n} from the shared list. Products already on this order stay.`)}
+  catch(err){libNote(failMsg(err,'delete the product'))}
   finally{delete busy[id];renderLib()}
 }
 $('lib').addEventListener('click',ev=>{
@@ -651,26 +737,77 @@ $('lib').addEventListener('click',ev=>{
     d.classList.add('cf');d.textContent='Confirm';setTimeout(()=>{if(d.isConnected){d.classList.remove('cf');d.textContent='Delete'}},4000)}
 });
 $('prods').addEventListener('click',ev=>{const b=ev.target.closest('[data-save]');if(b)saveProd(+b.dataset.save)});
-function localLib(){
-  try{lib=(JSON.parse(localStorage.getItem(LKEY)||'[]')||[]).map(d=>{const o=cleanP(d);return o&&d&&typeof d.id==='string'?{...o,id:d.id}:null}).filter(Boolean)}catch(e){lib=[]}
-  libReady=true;$('libSrc').textContent='Saved in this browser only';renderLib();
+
+function legacyProducts(){
+  try{return (JSON.parse(localStorage.getItem(LKEY)||'[]')||[]).map(d=>{const o=cleanP(d);return o?{...o,id:typeof d.id==='string'?d.id:undefined}:null}).filter(Boolean)}catch(e){return []}
 }
-(async()=>{
-  const c=window.claude;
-  try{db=c&&c.use?await c.use('db'):null}catch(e){db=null}
-  if(!db){localLib();return}
-  try{const u=await c.use('user');if(u&&u.can){const v=await u.can('data.write');if(v===false||v===true)canW=v}}catch(e){}
-  $('libSrc').textContent='Shared with everyone who can open this page';
-  if(canW===false)libNote('You can pick saved products. Saving or deleting needs Contributor access to this page.');
-  const t=setTimeout(()=>{if(!libReady){libReady=true;libNote("Saved products can't be reached yet. They'll appear when the connection comes back.");renderLib()}},10000);
-  db.collection('products').limit(1000).onSnapshot(snap=>{
-    lib=snap.docs.map(d=>{const o=cleanP(d.data());return o?{...o,id:d.id}:null}).filter(Boolean);
-    if(!snap.metadata.fromCache){clearTimeout(t);if(/reached/.test($('libMsg').textContent))libNote('')}
-    libReady=true;renderLib();
-  },err=>{clearTimeout(t);libReady=true;libRO=true;libNote("Saved products aren't available right now.");renderLib()});
-})();
+const isSampleCustomer=c=>SAMPLE.some(x=>x.n===c.n&&+x.h===+c.h&&+x.kg===+c.kg&&(x.inc!==false)===(c.inc!==false)&&(x.mix!==false)===(c.mix!==false)&&(x.mp||0)===(c.mp||0));
+const sameCustomer=(a,b)=>a.n.trim().toLowerCase()===b.n.trim().toLowerCase()&&Math.abs(+a.h-+b.h)<0.01&&Math.abs(+a.kg-+b.kg)<0.01&&(a.inc!==false)===(b.inc!==false)&&(a.mix!==false)===(b.mix!==false)&&(a.mp||0)===(b.mp||0);
+async function migrateLegacy(){
+  const marker='pallet-supabase-migration-v1';
+  if(localStorage.getItem(marker)==='done')return;
+  const oldProducts=legacyProducts();
+  const oldCustomers=(custs||[]).filter(c=>c&&typeof c.n==='string'&&!isSampleCustomer(c));
+  let imported=0;
+  if(oldProducts.length){
+    const {data:remote,error}=await supabaseClient.from('products').select('*');
+    if(error)throw error;
+    const existing=(remote||[]).map(mapProduct);
+    for(const p of oldProducts){
+      if(existing.some(e=>same(p,e)))continue;
+      const {data,error:insertError}=await supabaseClient.from('products').insert({n:p.n,l:p.L,w:p.W,h:p.H,kg:p.kg,up:p.up,cm:p.cm,created_by:userId,updated_by:userId}).select().single();
+      if(insertError)throw insertError;
+      existing.push(mapProduct(data));imported++;
+    }
+  }
+  if(oldCustomers.length){
+    const {data:remote,error}=await supabaseClient.from('customers').select('*');
+    if(error)throw error;
+    const existing=(remote||[]).map(mapCustomer);
+    for(const c of oldCustomers){
+      if(existing.some(e=>sameCustomer(c,e)))continue;
+      const {data,error:insertError}=await supabaseClient.from('customers').insert({n:c.n.trim(),h:+c.h,kg:+c.kg,inc:c.inc!==false,mix:c.mix!==false,mp:Math.max(0,Math.round(+c.mp||0)),created_by:userId,updated_by:userId}).select().single();
+      if(insertError)throw insertError;
+      existing.push(mapCustomer(data));imported++;
+    }
+  }
+  localStorage.setItem(marker,'done');
+  if(imported)$('libMsg').textContent=`Imported ${imported} existing saved record(s) into the shared database.`;
+}
+async function initSupabase(){
+  try{
+    if(!window.supabase||!window.supabase.createClient)throw new Error('Supabase client library did not load');
+    supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+    let {data:{session}}=await supabaseClient.auth.getSession();
+    if(!session){const {data,error}=await supabaseClient.auth.signInAnonymously();if(error)throw error;session=data.session}
+    userId=session.user.id;
+    $('libSrc').textContent='Connecting to shared database…';
+    await migrateLegacy();
+    const [{data:customerRows,error:customerError},productsResult]=await Promise.all([
+      supabaseClient.from('customers').select('*').order('n'),
+      supabaseClient.from('products').select('*').order('n')
+    ]);
+    if(customerError)throw customerError;
+    custs=(customerRows||[]).map(mapCustomer);
+    lib=(productsResult.data||[]).map(mapProduct).filter(x=>x.n);
+    libReady=true;
+    $('libSrc').textContent='Shared with everyone who can open this page';
+    $('custMsg').textContent='Shared customer presets connected.';
+    libNote('Shared products connected.');
+    renderLib();render();
+    await refreshHistory();
+  }catch(err){
+    console.error('Supabase connection failed',err);
+    supabaseClient=null;userId=null;
+    libReady=true;$('libSrc').textContent='Database unavailable';
+    libNote('Could not connect to shared products. Reload the page or check the Supabase setup.');
+    $('custMsg').textContent='Could not connect to shared customer presets.';
+    renderLib();
+  }
+}
 
 load();prevL=uL();prevW=uW();syncFloor();renderProds();render();
+initSupabase();
 }
 </script>
 </body>
