@@ -300,6 +300,7 @@ const agg=items=>{const m=new Map();for(const x of items)for(const z of (x.share
 function calc(){
   const G={pl:mm('pL'),pw:mm('pW'),ph:mm('pH'),pk:kg('pKg'),ov:mm('ov'),lim:mm('lim'),mk:kg('maxKg'),inc:$('inc').checked,mix:$('mix').checked,split:$('spl').checked,share:$('shr').checked,tol:Math.max(0,mm('tol')),maxP:Math.max(0,Math.round(num('maxp'))),sup:$('sup').checked,bal:$('bal').checked};
   G.uLen=G.pl+2*G.ov;G.uWid=G.pw+2*G.ov;G.room=G.inc?G.lim-G.ph:G.lim;G.limAbs=G.inc?G.lim:G.lim+G.ph;
+  if(!prods.length){const r={G,F:[],lines:[],pallets:0,mixN:0,tall:0,tot:0,warns:[],splits:0,saved:0,unsplit:0,shared:0,shareSaved:0,unshared:0,shareTried:false,sharedList:[],cons:0,cs:[],tiers:1,slots:0};r.con=CON.find(c=>c.id===$('kT').value);return r}
   const F=prods.map(p=>fit(p,G));
   const warns=[],lines=[],blocks=[];
   const item=(i,c)=>{const f=F[i];const layers=Math.ceil(c/f.perLayer);return {i,c,layers,partial:c%f.perLayer!==0,h:layers*f.h,kg:c*prods[i].kg}};
@@ -436,7 +437,7 @@ function calc(){
 
 function renderProds(){
   $('prods').innerHTML=prods.map((p,i)=>`<div class="prod">
-  <div class="ph">${sw(i)}<label for="pn${i}">Product<input type="text" id="pn${i}" data-i="${i}" data-f="n" value="${esc(p.n)}"></label><button type="button" data-rm="${i}" aria-label="Remove product ${LET(i)}"${prods.length<2?' disabled':''}>Remove</button></div>
+  <div class="ph">${sw(i)}<label for="pn${i}">Product<input type="text" id="pn${i}" data-i="${i}" data-f="n" value="${esc(p.n)}"></label><button type="button" data-rm="${i}" aria-label="Remove product ${LET(i)}">Remove</button></div>
   <div class="row" style="margin-top:8px">
     <label for="pq${i}">Cartons<input type="number" id="pq${i}" data-i="${i}" data-f="q" min="0" step="1" value="${p.q}"></label>
     <label for="pk${i}">Weight each<input type="number" id="pk${i}" data-i="${i}" data-f="kg" data-u="w" min="0" step="0.1" value="${dW(p.kg)}"></label>
@@ -592,7 +593,7 @@ $('ctl').addEventListener('input',e=>{const t=e.target;
 $('ctl').addEventListener('change',e=>{if((e.target.type==='checkbox'&&e.target.dataset.i===undefined)||e.target.id==='kT'){if(e.target.id==='kT')syncFloor();render()}});
 $('fpos').addEventListener('input',()=>{const v=Math.round(+$('fpos').value);if(v>0)floorOv[$('kT').value]=v;else delete floorOv[$('kT').value]});
 $('ctl').addEventListener('submit',e=>e.preventDefault());
-$('prods').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b||prods.length<2)return;prods.splice(+b.dataset.rm,1);sel=-1;renderProds();render()});
+$('prods').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const i=+b.dataset.rm;if(!Number.isInteger(i)||i<0||i>=prods.length)return;prods.splice(i,1);sel=-1;renderProds();render()});
 $('addp').addEventListener('click',()=>{prods.push({n:'Product '+LET(prods.length),q:100,L:400,W:300,H:250,kg:8,up:true,cm:0});renderProds();render();$('pn'+(prods.length-1)).focus()});
 $('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-j]');if(!tr)return;sel=+tr.dataset.j;render()});
 $('tb').addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-j]');if(!tr||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();sel=+tr.dataset.j;render();const n=$('tb').querySelector(`tr[data-j="${sel}"]`);if(n)n.focus()});
