@@ -143,6 +143,15 @@ ol.sum code{font:15px Barlow,sans-serif;font-variant-numeric:tabular-nums;backgr
     <div class="acts"><button class="pri" id="copy" type="button">Copy plan</button><button id="reset" type="button">Reset to example</button></div>
     <p class="note" id="copyMsg" aria-live="polite"></p>
   </section>
+  <section class="sec" id="historySec">
+    <h2>Calculation history</h2>
+    <div class="acts" style="align-items:end">
+      <label for="historyName" style="flex:1;min-width:180px">Calculation name<input type="text" id="historyName" maxlength="120" placeholder="e.g. Customer / shipment / date"></label>
+      <button type="button" class="pri" id="saveHistory">Save calculation</button>
+    </div>
+    <p class="note" id="historyMsg" aria-live="polite">Your saved calculations are private to this browser identity.</p>
+    <div id="historyList" class="scroll"></div>
+  </section>
   <section class="sec cols">
     <div id="contSec">
       <h2 id="contH">Container floor plan</h2>
@@ -591,6 +600,71 @@ $('chips').addEventListener('click',async e=>{const b=e.target.closest('button')
 $('addc').addEventListener('click',async()=>{const n=$('cname').value.trim();if(!n){$('cname').focus();return}const c={n,h:mm('lim'),kg:kg('maxKg'),inc:$('inc').checked,mix:$('mix').checked,mp:Math.max(0,Math.round(num('maxp')))};if(supabaseClient){$('addc').disabled=true;const {data,error}=await supabaseClient.from('customers').insert({...c,created_by:userId,updated_by:userId}).select().single();$('addc').disabled=false;if(error){$('custMsg').textContent='Could not save customer preset. Please try again.';return}custs.push(mapCustomer(data))}else custs.push(c);$('cname').value='';$('custMsg').textContent='Customer preset saved.';render()});
 $('cname').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('addc').click()}});
 $('reset').addEventListener('click',()=>{for(const id in DEF){const el=$(id);if(el.type==='checkbox')el.checked=DEF[id];else el.value=DEF[id]}prevL='mm';prevW='kg';custs=clone(SAMPLE);prods=clone(SPROD);floorOv={...FLOOR};syncFloor();sel=-1;renderProds();render()});
+// ---- Private calculation history (one anonymous Supabase identity per browser)
+const historyMsg=t=>{$('historyMsg').textContent=t};
+function historySnapshot(){
+  const inputs={};
+  for(const el of $('ctl').elements){
+    if(!el.id||el.id==='cname'||el.id==='fpos'||el.id==='libq'||el.dataset.i!==undefined)continue;
+    inputs[el.id]=el.type==='checkbox'?el.checked:el.value;
+  }
+  return {version:1,inputs,floorOv:{...floorOv},
+    products:prods.map(p=>({n:p.n,q:+p.q||0,L:+p.L||0,W:+p.W||0,H:+p.H||0,kg:+p.kg||0,up:!!p.up,cm:+p.cm||0,lib:p.lib||null})),
+    result:{pallets:R.pallets,mixedPallets:R.mixN,totalGrossKg:R.tot,tallestMm:R.tall,containers:R.cons}};
+}
+async function refreshHistory(){
+  if(!supabaseClient||!userId){$('historyList').textContent='History is unavailable until the database is connected.';return}
+  const {data,error}=await supabaseClient.from('calculations').select('id,calculation_name,created_at,calculation_data').order('created_at',{ascending:false}).limit(30);
+  if(error){historyMsg('Could not load calculation history.');console.error('History load failed',error);return}
+  const rows=data||[];
+  $('historyList').innerHTML=rows.length?'<table><thead><tr><th>Calculation</th><th>Date saved</th><th class="n">Pallets</th><th>Actions</th></tr></thead><tbody>'+rows.map(x=>{
+    const res=(x.calculation_data||{}).result||{};
+    return '<tr><td>'+esc(x.calculation_name)+'</td><td>'+esc(new Date(x.created_at).toLocaleString())+'</td><td class="n">'+fmt(+res.pallets||0)+'</td><td><button type="button" data-history-load="'+esc(x.id)+'">Load</button> <button type="button" data-history-delete="'+esc(x.id)+'">Delete</button></td></tr>';
+  }).join('')+'</tbody></table>':'<p class="note">No saved calculations yet.</p>';
+}
+async function saveHistory(){
+  if(!supabaseClient||!userId){historyMsg('Database is not connected. Cannot save history.');return}
+  const name=$('historyName').value.trim()||'Calculation '+new Date().toLocaleString();
+  const snapshot=historySnapshot();
+  if(!snapshot.products.length||snapshot.products.every(p=>p.q<=0)){historyMsg('Add a product quantity before saving this calculation.');return}
+  $('saveHistory').disabled=true;
+  try{
+    const {data:head,error}=await supabaseClient.from('calculations').insert({owner_id:userId,calculation_name:name,calculation_data:snapshot}).select('id').single();
+    if(error)throw error;
+    const items=snapshot.products.map(p=>({calculation_id:head.id,product_id:p.lib||null,quantity:Math.max(0,Math.round(p.q)),product_snapshot:{n:p.n,L:p.L,W:p.W,H:p.H,kg:p.kg,up:p.up,cm:p.cm}}));
+    const {error:itemError}=await supabaseClient.from('calculation_items').insert(items);
+    if(itemError){await supabaseClient.from('calculations').delete().eq('id',head.id);throw itemError}
+    $('historyName').value='';historyMsg('Calculation saved privately to your history.');await refreshHistory();
+  }catch(err){console.error('History save failed',err);historyMsg('Could not save this calculation. Check database policies and try again.')}
+  finally{$('saveHistory').disabled=false}
+}
+async function loadHistory(id){
+  const {data,error}=await supabaseClient.from('calculations').select('calculation_data').eq('id',id).single();
+  if(error){historyMsg('Could not load this calculation.');console.error(error);return}
+  const d=data&&data.calculation_data;
+  if(!d||d.version!==1||!d.inputs||!Array.isArray(d.products)){historyMsg('This saved calculation has an unsupported format.');return}
+  for(const [key,value] of Object.entries(d.inputs)){const el=$(key);if(!el||!el.form)continue;if(el.type==='checkbox')el.checked=!!value;else el.value=value}
+  floorOv=d.floorOv&&typeof d.floorOv==='object'?{...d.floorOv}:{...FLOOR};
+  prods=d.products.map(p=>({...p,q:+p.q||0,L:+p.L||0,W:+p.W||0,H:+p.H||0,kg:+p.kg||0,up:!!p.up,cm:+p.cm||0}));
+  prevL=uL();prevW=uW();syncFloor();sel=-1;renderProds();render();
+  historyMsg('Calculation loaded. Review the inputs and results before using the plan.');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+async function deleteHistory(id){
+  if(!confirm('Delete this saved calculation and its item records?'))return;
+  const {error:itemError}=await supabaseClient.from('calculation_items').delete().eq('calculation_id',id);
+  if(itemError){historyMsg('Could not delete calculation items.');return}
+  const {error}=await supabaseClient.from('calculations').delete().eq('id',id);
+  if(error){historyMsg('Could not delete this calculation.');return}
+  historyMsg('Calculation deleted from your private history.');await refreshHistory();
+}
+$('saveHistory').addEventListener('click',saveHistory);
+$('historyList').addEventListener('click',e=>{
+  const load=e.target.closest('[data-history-load]'),del=e.target.closest('[data-history-delete]');
+  if(load)loadHistory(load.dataset.historyLoad);
+  if(del)deleteHistory(del.dataset.historyDelete);
+});
+
 $('copy').addEventListener('click',async()=>{
   const G=R.G;
   const t=[`Limits: ${fL(G.lim)}${G.inc?' incl. pallet':' above pallet'}, max ${fW(G.mk)} gross, ${$('pT').selectedOptions[0].text}`,
@@ -721,6 +795,7 @@ async function initSupabase(){
     $('custMsg').textContent='Shared customer presets connected.';
     libNote('Shared products connected.');
     renderLib();render();
+    await refreshHistory();
   }catch(err){
     console.error('Supabase connection failed',err);
     supabaseClient=null;userId=null;
