@@ -677,7 +677,7 @@ $('copy').addEventListener('click',async()=>{
 // ---- Supabase shared data: products and customer presets
 const LKEY='pallet-lib-v1';
 const SUPABASE_URL='https://gvjzhgraugmodshjzcgy.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY='sb_publishable_P0Dy_qVm7dBFwpwcAAqzBQ_bzvPfOY';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_P0Dy_qVm7dBFwpwcAAqzBQ_bBzvPfOY';
 let supabaseClient=null,userId=null,lib=[],libReady=false,libRO=false;
 const busy={};
 const cleanP=d=>{if(!d||typeof d.n!=='string'||!d.n.trim())return null;const o={n:d.n.trim().slice(0,120)};for(const f of ['L','W','H','kg','cm']){const v=+d[f];if(!isFinite(v)||v<0)return null;o[f]=v}if(!(o.L>0&&o.W>0&&o.H>0))return null;o.cm=Math.round(o.cm);o.up=!!d.up;return o};
