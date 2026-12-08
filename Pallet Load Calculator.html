@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pallet Load Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for shipping and warehouse staff: exact, calm, dense
+   IDEA a load plan sheet: side elevation of a loaded pallet against the customer's height line, layer patterns, container floor plan
+   PICTURE the selected pallet drawn to true scale, each product's layers in its own carton colour, red dashed customer limit line
+   COLOUR white ground, container blue header band, kraft and carton tones per product, signal red for limits
+   TYPE Barlow Condensed for titles and figures (shipping-mark lettering) + Barlow for text
+   LAYOUT laptop: inputs left column, live result and drawings right; phone: title, result, drawings, inputs, sticky result bar */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141619);--ink:light-dark(#17191c,#ece9e4);--mut:light-dark(#5b5f66,#a4a8ae);--line:light-dark(#dcd8d1,#34383e);--panel:light-dark(#f5f2ed,#1d2024);--band:light-dark(#1f5084,#173a5e);--tape:light-dark(rgba(255,255,255,.28),rgba(255,255,255,.18));--pine:light-dark(#e6bf80,#c9a066);--pined:light-dark(#a77a3d,#8c6634);--sig:light-dark(#d92c1a,#ff6352);--blue:light-dark(#1f5084,#79aee3);--c0:light-dark(#cf9f62,#b98a50);--c1:light-dark(#e9e2d2,#c9bfab);--c2:light-dark(#7f9cc0,#6585ad);--c3:light-dark(#9b6a3c,#8a5d33);--c4:light-dark(#c9725a,#b0604a);--c5:light-dark(#a9a59c,#8c887f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:-.01em}
+.pad{padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--band);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 24px;padding-block:22px 20px}
+h1{margin:0;font-size:clamp(32px,4.4vw,46px);line-height:1.05;font-weight:700}
+header p{margin:0;color:#d6e4f3;max-width:58ch}
+main .wrap{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);grid-template-areas:"ctl res";gap:28px;padding-block:26px 40px}
+#res{grid-area:res}
+#ctl{grid-area:ctl}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px 16px;margin-bottom:14px}
+.panel h2{margin:0 0 10px;font-size:22px;line-height:1.1}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px}
+label{display:block;font-size:14px;color:var(--mut);font-weight:500}
+input[type=number],input[type=text],select{display:block;width:100%;margin-top:3px;font:16px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:9px 10px;min-height:44px}
+input:focus-visible,select:focus-visible,button:focus-visible,tr:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:1px}
+.chk{display:flex;align-items:center;gap:9px;color:var(--ink);font-size:15px;min-height:40px;margin-top:6px}
+.chk input{width:20px;height:20px;accent-color:var(--blue);flex:none}
+.units{display:flex;gap:10px;margin-bottom:14px}
+.units label{flex:1}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--blue)}
+button.pri{background:var(--blue);border-color:var(--blue);color:var(--bg)}
+.prod{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px 12px;margin-bottom:10px}
+.ph{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:end}
+.ph button{min-height:44px;padding:0 12px;color:var(--mut)}
+.sw{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:5px;font:700 17px "Barlow Condensed",sans-serif;color:#17191c;border:1px solid rgba(0,0,0,.25);flex:none}
+.ph .sw{margin-bottom:7px}
+.sw.s{width:20px;height:20px;font-size:13px;vertical-align:-4px;margin-right:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.chip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--bg);overflow:hidden}
+.chip button{border:0;border-radius:0;min-height:38px;padding:0 12px;font-weight:500;background:none}
+.chip button.x{padding:0 10px;color:var(--mut);border-left:1px solid var(--line)}
+.chip.on{border-color:var(--sig);box-shadow:inset 0 0 0 1px var(--sig)}
+.addc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.note{font-size:13px;color:var(--mut);margin:6px 0 0}
+.head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 26px;align-items:end;border-bottom:2px solid var(--ink);padding-bottom:12px}
+.big{font-size:clamp(64px,9vw,104px);line-height:.88;font-weight:700}
+.big small{font-size:.32em;font-weight:600;margin-left:6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px 18px}
+.kpi b{display:block;font:700 26px/1.05 "Barlow Condensed",sans-serif;white-space:nowrap}
+.kpi span{font-size:14px;color:var(--mut)}
+.warn{margin:12px 0 0;padding:10px 12px;border-left:4px solid var(--sig);background:color-mix(in srgb,var(--sig) 9%,var(--bg));font-weight:500}
+.warn:empty{display:none}
+.figs{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;margin-top:16px}
+.fig{position:relative;min-height:400px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.cap{font-size:15px;color:var(--mut);margin:8px 0 0}
+.cap b{color:var(--ink)}
+svg text{font:14px Barlow,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg .lim{fill:var(--sig);font-weight:600}
+svg .lt{font:700 15px "Barlow Condensed",sans-serif;fill:#17191c;stroke:none}
+.pats h3{margin:0 0 6px;font:600 15px Barlow,sans-serif;color:var(--mut)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.pat{position:relative;height:130px}
+.pat svg{position:absolute;inset:0;width:100%;height:100%}
+.pgrid p{margin:4px 0 0;font-size:14px}
+.lib{margin-bottom:14px}
+.libh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px}
+.libh h3{margin:0;font:600 16px Barlow,sans-serif}
+.lib ul{list-style:none;margin:8px 0 0;padding:0;max-height:264px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.lib li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line)}
+.lib li:last-child{border-bottom:0}
+.lib li b{display:block;font-weight:600;overflow-wrap:anywhere}
+.lib li span{font-size:13px;color:var(--mut)}
+.lib li button{min-height:40px;padding:0 12px}
+.lib li button.del{color:var(--mut)}
+.lib li button.del.cf{color:var(--sig);border-color:var(--sig)}
+.lib li.empty{display:block;color:var(--mut);font-size:14px;padding:10px}
+.psave{display:flex;justify-content:flex-end;margin-top:8px}
+section.sec{margin-top:28px}
+section.sec h2{font-size:26px;margin:0 0 8px;line-height:1.1}
+#contf{min-height:200px}
+.cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:26px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:14px}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr.pick{cursor:pointer}
+tbody tr.pick:hover{background:var(--panel)}
+tbody tr.sel{background:color-mix(in srgb,var(--blue) 10%,var(--bg))}
+tbody tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
+.it{white-space:nowrap;margin-right:10px;display:inline-block}
+.fl{display:block;color:var(--sig);font-size:13px;font-weight:500}
+ol.sum{margin:0;padding-left:22px}
+ol.sum li{margin-bottom:6px}
+ol.sum code{font:15px Barlow,sans-serif;font-variant-numeric:tabular-nums;background:var(--panel);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#bar{display:none}
+@media(max-width:900px){main .wrap{grid-template-columns:minmax(0,1fr);grid-template-areas:"res" "ctl"}.figs,.cols{grid-template-columns:minmax(0,1fr)}#bar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;gap:14px;justify-content:space-between;align-items:center;background:var(--band);color:#fff;padding:10px max(16px,4vw) calc(10px + env(safe-area-inset-bottom,0px));font-weight:500}#bar b{font:700 24px "Barlow Condensed",sans-serif}body{padding-bottom:64px}}
+@media(max-width:600px){.head{grid-template-columns:minmax(0,1fr)}.fig{min-height:340px}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:no-preference){.grow{animation:g .35s ease-out}@keyframes g{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<header class="pad"><div class="wrap">
+<h1>Pallet load calculator</h1>
+<p>Cartons per pallet under each customer's height and weight limits, leftovers combined onto mixed pallets, and the containers the order fills.</p>
+</div></header>
+
+<main class="pad"><div class="wrap">
+<div id="res">
+  <div class="head">
+    <div class="big" id="rPal">0<small>pallets</small></div>
+    <div class="kpis">
+      <div class="kpi"><b id="rMix">0</b><span>mixed pallets</span></div>
+      <div class="kpi"><b id="rHt">–</b><span>tallest pallet</span></div>
+      <div class="kpi"><b id="rWt">–</b><span>total gross</span></div>
+      <div class="kpi"><b id="rCont">–</b><span>containers</span></div>
+    </div>
+  </div>
+  <p class="warn" id="warn"></p>
+  <div class="figs">
+    <div><div class="fig" id="sidef"><svg id="side" role="img" aria-label="Side view of the selected pallet against the height limit"></svg></div><p class="cap" id="sideCap"></p></div>
+    <div class="pats"><h3>Layer pattern per product, seen from above</h3><div class="pgrid" id="pats"></div></div>
+  </div>
+  <section class="sec">
+    <h2>Pallet plan</h2>
+    <p class="note" style="margin:0 0 6px">Select a row to draw that pallet above.</p>
+    <div class="scroll"><table><thead><tr><th>Pallet</th><th class="n">Qty</th><th>Contents (cartons)</th><th class="n">Height</th><th class="n">Gross</th></tr></thead><tbody id="tb"></tbody></table></div>
+    <div class="acts"><button class="pri" id="copy" type="button">Copy plan</button><button id="reset" type="button">Reset to example</button></div>
+    <p class="note" id="copyMsg" aria-live="polite"></p>
+  </section>
+  <section class="sec cols">
+    <div id="contSec">
+      <h2 id="contH">Container floor plan</h2>
+      <div class="fig" id="contf"><svg id="cont" role="img" aria-label="Pallets on the container floor"></svg></div>
+      <p class="cap" id="contCap"></p>
+    </div>
+    <div>
+      <h2>How it was worked out</h2>
+      <ol class="sum" id="sum"></ol>
+    </div>
+  </section>
+</div>
+
+<form id="ctl" autocomplete="off">
+  <div class="units">
+    <label for="uL">Length unit<select id="uL"><option value="mm">mm</option><option value="cm">cm</option><option value="in">inches</option></select></label>
+    <label for="uW">Weight unit<select id="uW"><option value="kg">kg</option><option value="lb">lb</option></select></label>
+  </div>
+  <div class="panel">
+    <h2>Products on this order</h2>
+    <div class="lib">
+      <div class="libh"><h3>Saved products</h3><span class="note" id="libSrc" style="margin:0"></span></div>
+      <label for="libq" style="margin-top:6px">Pick a saved product to add it<input type="text" id="libq" placeholder="Search by name"></label>
+      <ul id="lib"><li class="empty">Loading saved products…</li></ul>
+      <p class="note" id="libMsg" aria-live="polite"></p>
+    </div>
+    <div id="prods"></div>
+    <button type="button" id="addp">Add product</button>
+    <label class="chk"><input type="checkbox" id="mix" checked>Combine leftovers onto mixed pallets</label>
+    <label class="chk"><input type="checkbox" id="sup" checked>Only stack a product on an equal or larger layer</label>
+    <label class="chk"><input type="checkbox" id="spl" checked>Let a product's leftovers split across pallets</label>
+    <label class="chk"><input type="checkbox" id="shr" checked>Let products with the same carton height share a layer</label>
+    <label for="tol" style="max-width:220px">Height tolerance for sharing<input type="number" id="tol" data-k="len" min="0" step="1" value="5"></label>
+    <label class="chk"><input type="checkbox" id="bal" checked>Balance cartons evenly (when not mixing)</label>
+    <p class="note">The three products shown at first are sample entries. Max layers 0 means no crush limit.</p>
+  </div>
+  <div class="panel">
+    <h2>Customer limits</h2>
+    <div class="chips" id="chips"></div>
+    <div class="row">
+      <label for="lim">Max height<input type="number" id="lim" data-k="len" min="1" value="1500"></label>
+      <label for="maxKg">Max gross weight<input type="number" id="maxKg" data-k="wt" min="1" value="1000"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="inc" checked>Height limit includes the pallet</label>
+    <label for="maxp" style="max-width:220px">Max products per pallet<input type="number" id="maxp" min="0" step="1" value="2"></label>
+    <p class="note">0 means no limit. Shared layers count every product in them.</p>
+    <div class="addc" style="margin-top:6px">
+      <label for="cname">Save current limits as customer<input type="text" id="cname" placeholder="Customer name"></label>
+      <button type="button" id="addc" style="align-self:end">Save</button>
+    </div>
+    <p class="note">Saved customers also keep the mixed-pallet setting. The three shown at first are samples.</p>
+  </div>
+  <div class="panel">
+    <h2>Pallet</h2>
+    <label for="pT">Type<select id="pT"></select></label>
+    <div class="row" style="margin-top:8px">
+      <label for="pL">Length<input type="number" id="pL" data-k="len" min="1" value="1200"></label>
+      <label for="pW">Width<input type="number" id="pW" data-k="len" min="1" value="1000"></label>
+      <label for="pH">Base height<input type="number" id="pH" data-k="len" min="0" value="144"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label for="pKg">Pallet weight<input type="number" id="pKg" data-k="wt" min="0" value="30"></label>
+      <label for="ov">Overhang per side<input type="number" id="ov" data-k="len" min="0" value="0"></label>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Container</h2>
+    <label for="kT">Type<select id="kT"></select></label>
+    <label for="fpos" style="margin-top:8px">Pallets on the floor<input type="number" id="fpos" min="1" step="1" placeholder="From container size"></label>
+    <p class="note" id="fposNote"></p>
+    <label class="chk"><input type="checkbox" id="stk">Pallets can be double-stacked</label>
+    <p class="note">Inside sizes and payloads are typical figures; check your carrier's equipment.</p>
+  </div>
+</form>
+</div></main>
+<div id="bar" aria-hidden="true"><span><b id="bPal">0</b> pallets</span><span id="bInfo"></span></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const PAL=[{id:'eur',n:'EUR / EPAL 1200 × 800',L:1200,W:800,H:144,kg:25},{id:'iso',n:'ISO / UK 1200 × 1000',L:1200,W:1000,H:144,kg:30},{id:'us',n:'North America 48 × 40 in',L:1219,W:1016,H:140,kg:23},{id:'asia',n:'Asia 1100 × 1100',L:1100,W:1100,H:150,kg:25},{id:'aus',n:'Australia 1165 × 1165',L:1165,W:1165,H:150,kg:35},{id:'cus',n:'Custom'}];
+const CON=[{id:'20',n:"20′ standard",s:"20′",L:5898,W:2352,door:2280,kg:28200},{id:'40',n:"40′ standard",s:"40′",L:12032,W:2352,door:2280,kg:26700},{id:'40hc',n:"40′ high cube",s:"40′ HC",L:12032,W:2352,door:2585,kg:26500},{id:'45pw',n:"45′ pallet-wide HC",s:"45′ PW",L:13556,W:2440,door:2585,kg:27600},{id:'none',n:"No container"}];
+const SAMPLE=[{n:'Harbour Foods DC',h:1500,kg:1000,inc:true,mix:true,mp:2},{n:'Lindqvist Retail',h:1200,kg:800,inc:true,mix:false},{n:'Kestrel Markets',h:1800,kg:1100,inc:true,mix:true,mp:3}];
+const SPROD=[{n:'Passata 12 × 500 g',q:2420,L:400,W:300,H:250,kg:8.5,up:true,cm:0},{n:'Olive oil 6 × 1 L',q:550,L:330,W:250,H:300,kg:7.2,up:true,cm:0},{n:'Pasta 20 × 500 g',q:128,L:380,W:280,H:200,kg:10.4,up:false,cm:0},{n:'Tomato paste 48 × 70 g',q:166,L:300,W:200,H:250,kg:9.6,up:true,cm:0}];
+const LF={mm:1,cm:10,in:25.4},WF={kg:1,lb:0.45359237};
+const KEY='pallet-calc-v2';
+const clone=a=>a.map(x=>({...x}));
+const FLOOR={'20':10};
+let floorOv={...FLOOR},custs=clone(SAMPLE),prods=clone(SPROD),R=null,sel=-1;
+$('pT').innerHTML=PAL.map(p=>`<option value="${p.id}">${p.n}</option>`).join('');
+$('kT').innerHTML=CON.map(c=>`<option value="${c.id}">${c.n}</option>`).join('');
+$('kT').value='40hc';
+$('pT').value='iso';
+const DEF={};
+for(const el of $('ctl').elements){if(el.id&&!el.dataset.i)DEF[el.id]=el.type==='checkbox'?el.checked:el.value}
+
+const uL=()=>$('uL').value,uW=()=>$('uW').value;
+const num=id=>{const v=parseFloat($(id).value);return isFinite(v)?v:0};
+const mm=id=>num(id)*LF[uL()];
+const kg=id=>num(id)*WF[uW()];
+const r1=v=>Math.round(v*10)/10;
+const fmt=n=>Math.round(n).toLocaleString();
+const dL=v=>uL()==='mm'?Math.round(v):r1(v/LF[uL()]);
+const dW=v=>r1(uW()==='kg'?v:v/WF.lb);
+const fL=v=>dL(v).toLocaleString()+' '+(uL()==='in'?'in':uL());
+const fW=v=>{const x=uW()==='kg'?v:v/WF.lb;return (x<100?r1(x).toLocaleString():fmt(x))+' '+uW()};
+const setL=(id,v)=>{$(id).value=dL(v)};
+const setW=(id,v)=>{$(id).value=dW(v)};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fl=x=>Math.floor(x+1e-9);
+const LET=i=>String.fromCharCode(65+i%26);
+const COL=i=>`var(--c${i%6})`;
+const sw=(i,s)=>`<span class="sw${s?' s':''}" style="background:${COL(i)}">${LET(i)}</span>`;
+
+// best two-block guillotine pattern of a×b rectangles in L×W
+function best2D(L,W,a,b){
+  let best={n:0,blocks:[]};
+  const g=(x,y,w,h,cw,ch)=>({x,y,c:w>0?fl(w/cw):0,r:h>0?fl(h/ch):0,cw,ch});
+  const t=bl=>{bl=bl.filter(k=>k.c*k.r>0);const n=bl.reduce((s,k)=>s+k.c*k.r,0);if(n>best.n)best={n,blocks:bl}};
+  if(a<=0||b<=0)return best;
+  for(const [p,q] of [[a,b],[b,a]]){
+    for(let i=0;i<=fl(L/p);i++)t([g(0,0,i*p,W,p,q),g(i*p,0,L-i*p,W,q,p)]);
+    for(let j=0;j<=fl(W/q);j++)t([g(0,0,L,j*q,p,q),g(0,j*q,L,W-j*q,q,p)]);
+  }
+  return best;
+}
+
+function fit(p,G){
+  const ors=p.up?[[p.L,p.W,p.H]]:[[p.L,p.W,p.H],[p.L,p.H,p.W],[p.W,p.H,p.L]];
+  const wCap=p.kg>0?fl((G.mk-G.pk)/p.kg):Infinity;let best=null;
+  for(const [a,b,h] of ors){
+    const pat=best2D(G.uLen,G.uWid,a,b);
+    const hL=h>0?Math.max(0,fl(G.room/h)):0;const layers=p.cm>0?Math.min(hL,p.cm):hL;
+    const per=Math.max(0,Math.min(pat.n*layers,wCap));
+    const why=per<pat.n*layers?'weight':layers<hL?'crush limit':'height';
+    const o={a,b,h,pat,perLayer:pat.n,hL,layers,per,wCap,why};
+    if(!best||o.per>best.per||(o.per===best.per&&o.h<best.h))best=o;
+  }
+  return best;
+}
+
+const agg=items=>{const m=new Map();for(const x of items)for(const z of (x.shared||[x])){const o=m.get(z.i)||{i:z.i,c:0,sc:0,split:false,shared:false};o.c+=z.c;if(x.split)o.split=true;if(x.shared){o.shared=true;o.sc+=z.c}m.set(z.i,o)}return [...m.values()]};
+
+function calc(){
+  const G={pl:mm('pL'),pw:mm('pW'),ph:mm('pH'),pk:kg('pKg'),ov:mm('ov'),lim:mm('lim'),mk:kg('maxKg'),inc:$('inc').checked,mix:$('mix').checked,split:$('spl').checked,share:$('shr').checked,tol:Math.max(0,mm('tol')),maxP:Math.max(0,Math.round(num('maxp'))),sup:$('sup').checked,bal:$('bal').checked};
+  G.uLen=G.pl+2*G.ov;G.uWid=G.pw+2*G.ov;G.room=G.inc?G.lim-G.ph:G.lim;G.limAbs=G.inc?G.lim:G.lim+G.ph;
+  const F=prods.map(p=>fit(p,G));
+  const warns=[],lines=[],blocks=[];
+  const item=(i,c)=>{const f=F[i];const layers=Math.ceil(c/f.perLayer);return {i,c,layers,partial:c%f.perLayer!==0,h:layers*f.h,kg:c*prods[i].kg}};
+  const mk=(name,n,items,kind)=>{const h=G.ph+items.reduce((s,x)=>s+x.h,0),w=G.pk+items.reduce((s,x)=>s+x.kg,0);return {name,n,items,kind,h,kg:w,flags:[]}};
+  prods.forEach((p,i)=>{
+    const f=F[i];
+    if(p.q<=0)return;
+    if(f.perLayer===0){warns.push(`${LET(i)}: the carton is larger than the pallet deck.`);return}
+    if(f.hL===0){warns.push(`${LET(i)}: not even one layer fits under the height limit.`);return}
+    if(f.per<=0){warns.push(`${LET(i)}: the weight limit leaves no room for a carton.`);return}
+    const full=fl(p.q/f.per),r=p.q-full*f.per;f.full=full;f.left=r;
+    if(G.mix){
+      if(full)lines.push(mk(`${LET(i)} full`,full,[item(i,f.per)],'full'));
+      if(r)blocks.push(item(i,r));
+    }else{
+      const n=Math.ceil(p.q/f.per);const e=G.bal?Math.ceil(p.q/n):f.per;const last=p.q-e*(n-1);
+      if(last===e)lines.push(mk(`${LET(i)}`,n,[item(i,e)],'full'));
+      else{if(n>1)lines.push(mk(`${LET(i)}`,n-1,[item(i,e)],'full'));lines.push(mk(`${LET(i)} last`,1,[item(i,last)],'single'))}
+    }
+  });
+  // pack leftovers: tallest first, first fit by height and weight.
+  // With splitting, a group that fits nowhere whole puts full layers into the open pallet with most room.
+  const ids=b=>b.glue?b.glue.flatMap(ids):b.shared?b.shared.map(z=>z.i):[b.i];
+  const parts_=b=>b.glue||[b];
+  const typesOk=(k,b)=>{if(!G.maxP)return true;const t=new Set(k.items.flatMap(ids));ids(b).forEach(i=>t.add(i));return t.size<=G.maxP};
+  // support: each layer must rest on a layer that covers at least as much deck and reaches at least as far
+  const ext=pat=>({L:Math.max(0,...pat.blocks.map(b=>b.x+b.c*b.cw)),W:Math.max(0,...pat.blocks.map(b=>b.y+b.r*b.ch))});
+  F.forEach(f=>{if(f&&f.pat)f.ext=ext(f.pat)});
+  // a part layer can be set as any compact grid of its cartons in the middle; list those footprints
+  const pcache={};
+  const partCands=(i,n)=>{const key=i+':'+n;if(pcache[key])return pcache[key];const f=F[i],out=[];
+    for(const [p,q] of [[f.a,f.b],[f.b,f.a]])for(let c=1;c<=n;c++){const bb={L:c*p,W:Math.ceil(n/c)*q};if(bb.L<=G.uLen+0.5&&bb.W<=G.uWid+0.5)out.push(bb)}
+    return pcache[key]=out.length?out:[f.ext]};
+  const face=(x,top)=>{
+    if(x.shared){const lay=x.lay,ex=lay.strips.map(st=>ext(st.pat));
+      return {cov:x.shared.reduce((t,z)=>t+z.c*F[z.i].a*F[z.i].b,0),bb:[{L:lay.dir==='L'?lay.used:Math.max(...ex.map(e=>e.L)),W:lay.dir==='L'?Math.max(...ex.map(e=>e.W)):lay.used}]}}
+    const f=F[x.i],part=x.c%f.perLayer,n=(top||x.layers===1)&&part?part:f.perLayer;
+    return {cov:n*f.a*f.b,bb:n<f.perLayer?partCands(x.i,n):[f.ext]}};
+  const nm=x=>(x.shared||[x]).map(z=>LET(z.i)).join('+');
+  const issues=order=>{const out=[];for(let j=1;j<order.length;j++){const lo=face(order[j-1],true),up=face(order[j],false);
+    if(up.cov>lo.cov*1.02+1||!lo.bb.some(l=>up.bb.some(u=>u.L<=l.L+10&&u.W<=l.W+10)))out.push(`${nm(order[j])} would sit on a smaller layer of ${nm(order[j-1])}`)}return out};
+  const bestOrder=items=>{
+    const w=x=>x.kg/x.layers;let best=null;
+    const tryO=o=>{const is=issues(o),sc=is.length*1e12+o.reduce((t,x,j)=>t+j*w(x),0);if(!best||sc<best.sc)best={order:o.slice(),issues:is,sc}};
+    if(items.length>7){tryO(items.slice().sort((x,y)=>face(y,false).cov-face(x,false).cov));return best}
+    const perm=(rest,acc)=>{if(!rest.length){tryO(acc);return}rest.forEach((x,j)=>perm(rest.filter((_,q)=>q!==j),[...acc,x]))};
+    perm(items,[]);return best};
+  const stackOk=items=>!G.sup||bestOrder(items).issues.length===0;
+  const fits=(k,b)=>k.h+b.h<=G.room+0.5&&k.kg+b.kg<=G.mk-G.pk+0.01&&typesOk(k,b)&&stackOk([...k.items,...parts_(b)]);
+  // a layer shared by several products: each gets a strip, side by side along the length or the width
+  const minStrip=(p,dir)=>{const f=F[p.i],span=dir==='L'?G.uLen:G.uWid,oth=dir==='L'?G.uWid:G.uLen,ts=new Set();
+    for(let a=0;a*f.a<=span+0.5;a++)for(let b=0;a*f.a+b*f.b<=span+0.5;b++)ts.add(a*f.a+b*f.b);
+    for(const t of [...ts].sort((x,y)=>x-y)){if(!t)continue;const pat=dir==='L'?best2D(t,oth,f.a,f.b):best2D(oth,t,f.a,f.b);if(pat.n>=p.c)return {len:t,pat}}
+    return null};
+  const layFit=list=>{for(const dir of ['L','W']){let off=0,ok=true;const strips=[];
+    for(const p of list){const m=minStrip(p,dir);if(!m){ok=false;break}strips.push({i:p.i,c:p.c,off,len:m.len,pat:m.pat});off+=m.len}
+    if(ok&&off<=(dir==='L'?G.uLen:G.uWid)+0.5)return {dir,strips,used:off}}
+    return null};
+  const shareUnits=src=>{const out=[],parts=[],groups={};let nShared=0;
+    for(const b of src){const pc=b.c%F[b.i].perLayer;if(pc)parts.push({i:b.i,c:pc,b});else out.push(b)}
+    // products whose carton heights differ by no more than the tolerance may share; the layer is as tall as its tallest carton
+    const ls=[];
+    for(const q of parts.sort((x,y)=>y.c*F[y.i].a*F[y.i].b-x.c*F[x.i].a*F[x.i].b)){
+      const h=F[q.i].h;
+      const l=ls.find(l=>{if(Math.max(l.hi,h)-Math.min(l.lo,h)>G.tol+0.01||(G.maxP&&l.list.length>=G.maxP))return false;const lay=layFit([...l.list,q]);if(lay)l.next=lay;return !!lay});
+      if(l){l.list.push(q);l.lay=l.next;l.lo=Math.min(l.lo,h);l.hi=Math.max(l.hi,h)}else ls.push({list:[q],lay:null,lo:h,hi:h})}
+    {
+      for(const l of ls){
+        if(l.list.length<2){out.push(l.list[0].b);continue}
+        nShared++;
+        // the product with the biggest part layer keeps its full layers under the shared layer; the others' full layers travel on their own
+        const base=l.list[0];let baseItem=null;
+        for(const q of l.list){const full=q.b.c-q.c;if(full>0){const x=item(q.i,full);if(q===base)baseItem=x;else{x.grp=true;out.push(x)}}}
+        const c=l.list.reduce((t,q)=>t+q.c,0);
+        const sh=({i:l.list[0].i,shared:l.list.map(q=>({i:q.i,c:q.c})),lay:l.lay,c,layers:1,partial:true,h:l.hi,spread:l.hi-l.lo,kg:l.list.reduce((t,q)=>t+q.c*prods[q.i].kg,0)});sh.fills=LET(base.i);
+        out.push(baseItem?{glue:[baseItem,sh],i:base.i,h:baseItem.h+sh.h,kg:baseItem.kg+sh.kg,layers:baseItem.layers+1}:sh);
+      }
+    }
+    return {units:out,nShared}};
+  const pack=(blocks,split)=>{const bins=[];let splits=0;
+    for(let b of blocks.slice().sort((x,y)=>y.h-x.h)){
+      for(;;){
+        const bin=bins.find(k=>fits(k,b));
+        if(bin){bin.items.push(...parts_(b));bin.h+=b.h;bin.kg+=b.kg;break}
+        if(split&&!b.glue&&!b.shared&&b.layers>1){
+          const f=F[b.i],lk=f.perLayer*prods[b.i].kg;let best=null,bl=0;
+          for(const k of bins){if(!typesOk(k,b)||!stackOk([...k.items,item(b.i,F[b.i].perLayer)]))continue;const n=Math.min(fl((G.room+0.5-k.h)/f.h),lk>0?fl((G.mk-G.pk+0.01-k.kg)/lk):Infinity,b.layers-1);if(n>bl){bl=n;best=k}}
+          if(best){const pc=item(b.i,bl*f.perLayer);pc.split=true;best.items.push(pc);best.h+=pc.h;best.kg+=pc.kg;const rest=item(b.i,b.c-bl*f.perLayer);rest.split=true;b=rest;splits++;continue}
+        }
+        bins.push({h:b.h,kg:b.kg,items:[...parts_(b)]});break;
+      }
+    }
+    return {bins,splits}};
+  const plan=units=>{const a=pack(units,false),b=G.split?pack(units,true):a;const best=b.bins.length<a.bins.length?b:a;return {...best,unsplit:a.bins.length}};
+  const PA=plan(blocks),SU=G.share?shareUnits(blocks):null,PB=SU&&SU.nShared?plan(SU.units):PA;
+  const PK=PB.bins.length<=PA.bins.length?PB:PA,shared=PK===PB&&PB!==PA?SU.nShared:0;
+  const bins=PK.bins;
+  // a product's full layers that ended up away from its shared layer count as split
+  for(const bin of bins)for(const x of bin.items)if(x.grp&&!bin.items.some(y=>y.shared&&y.shared.some(z=>z.i===x.i))){x.split=true;for(const b2 of bins)for(const y of b2.items)if(y.shared&&y.shared.some(z=>z.i===x.i))y.split=true}
+  let mixN=0;
+  bins.forEach(bin=>{
+    // full-layer stacks first, heaviest per layer at the bottom; partial layers on top
+    const BO=bestOrder(bin.items);bin.items=BO.order;
+    const multi=agg(bin.items).length>1;if(multi)mixN++;
+    const L=mk(multi?`Mixed ${mixN}`:`${LET(bin.items[0].i)} part`,1,bin.items,multi?'mixed':'single');
+    let above=0;
+    for(let k=bin.items.length-1;k>=0;k--){const x=bin.items[k],cm=Math.min(...(x.shared||[x]).map(z=>prods[z.i].cm||Infinity));if(isFinite(cm)&&above+x.layers>cm)L.flags.push(`${(x.shared||[x]).map(z=>LET(z.i)).join('+')} has ${above+x.layers} layers on it or in it, crush limit ${cm}`);above+=x.layers}
+    const parts=bin.items.filter(x=>x.partial).length;
+    L.flags.push(...BO.issues);
+    if(parts>1)L.flags.push(`${parts} part layers: use a tier sheet between products`);
+    lines.push(L);
+  });
+  const pallets=lines.reduce((s,l)=>s+l.n,0);
+  const tall=lines.reduce((m,l)=>Math.max(m,l.h),0);
+  const tot=lines.reduce((s,l)=>s+l.n*l.kg,0);
+  const r={G,F,lines,pallets,mixN,tall,tot,warns,splits:PK.splits,saved:PK.unsplit-PK.bins.length,unsplit:PK.unsplit,shared,shareSaved:PA.bins.length-PK.bins.length,unshared:PA.bins.length,shareTried:!!(SU&&SU.nShared),sharedList:lines.flatMap(l=>l.items.filter(x=>x.shared).map(x=>({f:x.fills,w:x.shared.filter(z=>LET(z.i)!==x.fills).map(z=>LET(z.i)).join(' + ')})))};
+  const k=CON.find(c=>c.id===$('kT').value);r.con=k;
+  if(k&&k.L&&pallets){
+    const geo=best2D(k.L,k.W,G.uLen,G.uWid),fo=floorOv[k.id];r.geoN=geo.n;
+    r.floor=fo>0?{n:fo,blocks:geo.blocks,ov:true}:geo;
+    r.tiers=$('stk').checked&&2*tall<=k.door?2:1;
+    r.slots=r.floor.n*r.tiers;
+    const cs=[];let cur=null,bad=false;
+    for(const l of lines)for(let j=0;j<l.n;j++){
+      if(l.kg>k.kg){bad=true;continue}
+      if(!cur||cur.n>=r.slots||cur.kg+l.kg>k.kg){cur={n:0,kg:0};cs.push(cur)}
+      cur.n++;cur.kg+=l.kg;
+    }
+    if(bad)warns.push('A pallet is heavier than the container payload.');
+    r.cs=r.slots?cs:[];r.cons=r.cs.length;
+  }
+  return r;
+}
+
+function renderProds(){
+  $('prods').innerHTML=prods.map((p,i)=>`<div class="prod">
+  <div class="ph">${sw(i)}<label for="pn${i}">Product<input type="text" id="pn${i}" data-i="${i}" data-f="n" value="${esc(p.n)}"></label><button type="button" data-rm="${i}" aria-label="Remove product ${LET(i)}"${prods.length<2?' disabled':''}>Remove</button></div>
+  <div class="row" style="margin-top:8px">
+    <label for="pq${i}">Cartons<input type="number" id="pq${i}" data-i="${i}" data-f="q" min="0" step="1" value="${p.q}"></label>
+    <label for="pk${i}">Weight each<input type="number" id="pk${i}" data-i="${i}" data-f="kg" data-u="w" min="0" step="0.1" value="${dW(p.kg)}"></label>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <label for="pl${i}">Length<input type="number" id="pl${i}" data-i="${i}" data-f="L" data-u="l" min="1" value="${dL(p.L)}"></label>
+    <label for="pw${i}">Width<input type="number" id="pw${i}" data-i="${i}" data-f="W" data-u="l" min="1" value="${dL(p.W)}"></label>
+    <label for="ph${i}">Height<input type="number" id="ph${i}" data-i="${i}" data-f="H" data-u="l" min="1" value="${dL(p.H)}"></label>
+  </div>
+  <div class="row" style="margin-top:8px;align-items:end">
+    <label for="pc${i}">Max layers<input type="number" id="pc${i}" data-i="${i}" data-f="cm" min="0" step="1" value="${p.cm}"></label>
+    <label class="chk" for="pu${i}"><input type="checkbox" id="pu${i}" data-i="${i}" data-f="up"${p.up?' checked':''}>This side up</label>
+  </div><div class="psave"><button type="button" data-save="${i}">Save to list</button></div></div>`).join('');
+  refreshSave();
+}
+
+function syncFloor(){const v=floorOv[$('kT').value];$('fpos').value=v>0?v:'';$('fpos').disabled=$('kT').value==='none'}
+function render(){
+  R=calc();const G=R.G;
+  if(sel<0||sel>=R.lines.length){sel=R.lines.findIndex(l=>l.kind==='mixed');if(sel<0)sel=0}
+  $('rPal').innerHTML=`${fmt(R.pallets)}<small>${R.pallets===1?'pallet':'pallets'}</small>`;
+  $('rMix').textContent=G.mix?fmt(R.mixN):'off';
+  $('rHt').textContent=R.pallets?fL(R.tall):'–';
+  $('rWt').textContent=R.pallets?fW(R.tot):'–';
+  const showC=R.con&&R.con.L;
+  $('rCont').textContent=showC&&R.cons?`${R.cons} × ${R.con.s}`:'–';
+  $('bPal').textContent=fmt(R.pallets);
+  $('bInfo').textContent=R.pallets?`${G.mix?R.mixN+' mixed · ':''}tallest ${fL(R.tall)}`:'';
+  $('warn').textContent=R.warns.join(' ');
+  $('rPal').classList.remove('grow');void $('rPal').offsetWidth;$('rPal').classList.add('grow');
+  // selected pallet caption
+  const L=R.lines[sel];
+  $('sideCap').innerHTML=L?`<b>${esc(L.name)}${L.n>1?' (× '+fmt(L.n)+')':''}</b>: `+L.items.map(x=>x.shared?`last layer of ${x.fills} completed: ${x.shared.map(z=>sw(z.i,1)+fmt(z.c)).join(' + ')}${x.split?', split':''}`:`${sw(x.i,1)}${fmt(x.c)} cartons, ${x.layers} ${x.layers>1?'layers':'layer'}${x.partial?' (top one part)':''}${x.split?', split':''}`).join(' · ')+`. ${fW(L.kg)}. ${G.limAbs-L.h>0?fL(G.limAbs-L.h)+' below the limit.':'At the limit.'}`+L.flags.map(f=>`<span class="fl">${esc(f)}</span>`).join(''):'';
+  // patterns
+  $('pats').innerHTML=prods.map((p,i)=>{const f=R.F[i];return `<div><div class="pat"><svg id="pat${i}" role="img" aria-label="Layer pattern for product ${LET(i)}"></svg></div><p>${sw(i,1)}<b>${f.perLayer}</b> per layer × ${f.layers} = <b>${fmt(f.per)}</b>/pallet</p></div>`}).join('');
+  // plan table
+  $('tb').innerHTML=R.lines.map((l,j)=>`<tr class="pick${j===sel?' sel':''}" data-j="${j}" tabindex="0" aria-selected="${j===sel}"><td>${esc(l.name)}</td><td class="n">${fmt(l.n)}</td><td>${agg(l.items).map(x=>`<span class="it">${sw(x.i,1)}${fmt(x.c)}${x.shared?` <small>${x.sc===x.c?'in shared layer':fmt(x.sc)+' in shared layer'}</small>`:''}${x.split?' <small>split</small>':''}</span>`).join('')}${l.flags.map(f=>`<span class="fl">${esc(f)}</span>`).join('')}</td><td class="n">${fL(l.h)}</td><td class="n">${fW(l.kg)}</td></tr>`).join('')+(R.lines.length?`<tr><td><b>Total</b></td><td class="n"><b>${fmt(R.pallets)}</b></td><td><b>${fmt(prods.reduce((s,p)=>s+Math.max(0,p.q),0))}</b></td><td></td><td class="n"><b>${fW(R.tot)}</b></td></tr>`:'<tr><td colspan="5">No pallets yet: add a product with a quantity.</td></tr>');
+  // container
+  $('contSec').style.display=showC?'':'none';
+  if(showC&&R.floor){
+    const first=R.cs[0]||{n:0};
+    $('contH').textContent=`${R.con.n}: ${R.cons?fmt(first.n)+' pallets in the first':'does not fit'}`;
+    const by=first.n<R.slots&&R.cons>1?'payload weight':'floor space';
+    $('contCap').innerHTML=R.cons?`<b>${R.floor.n} floor positions</b>${R.floor.ov?` (your setting; ${R.geoN} by container size)`:''} × ${R.tiers} ${R.tiers>1?'tiers':'tier'}${R.cons>1?`, limited by <b>${by}</b>. Last container carries ${fmt(R.cs[R.cons-1].n)} pallets.`:'.'} ${$('stk').checked&&R.tiers===1?`Double-stacking needs ${fL(2*R.tall)} but the door is ${fL(R.con.door)}.`:''}`:'';
+  }
+  // worked sum
+  const s=[];
+  prods.forEach((p,i)=>{const f=R.F[i];if(!f.per)return;s.push(`${sw(i,1)}<code>${f.perLayer} × ${f.layers} layers = ${fmt(f.per)}</code> per pallet, set by ${f.why}${f.why==='height'?` (${fL(G.room)} ÷ ${fL(f.h)})`:''}. ${fmt(p.q)} cartons → ${G.mix?`${fmt(f.full)} full${f.left?` + ${fmt(f.left)} left over`:''}`:fmt(Math.ceil(p.q/f.per))+' pallets'}.`)});
+  if(G.mix){const nb=R.lines.filter(l=>l.kind!=='full').reduce((s,l)=>s+l.items.length,0);if(G.share)s.push(R.shared?`Shared layers: ${R.sharedList.map(x=>`last layer of ${x.f} completed with ${x.w}`).join('; ')} (carton heights within ${fL(G.tol)}). ${R.shareSaved>0?`<code>${R.unshared} → ${R.unshared-R.shareSaved} pallets</code>.`:'Same number of pallets, fewer part layers.'}`:R.shareTried?'Sharing layers would not save a pallet here, so each product keeps its own layers.':`No two products have part layers within ${fL(G.tol)} of each other's height that fit together, so no layer is shared.`);if(nb)s.push(`Leftovers: <code>${nb} part loads → ${fmt(R.lines.filter(l=>l.kind!=='full').length)} ${R.lines.filter(l=>l.kind!=='full').length===1?'pallet':'pallets'}</code>, packed tallest first while height stays under ${fL(G.room)}, weight under ${fW(G.mk-G.pk)}${G.maxP?` and at most ${G.maxP} ${G.maxP===1?'product':'products'} per pallet`:''}. Each pallet is stacked so ${G.sup?'every product rests on an equal or larger layer':'products rest on larger layers where possible'}, heavier layers lower and part layers on top.`);if(G.split)s.push(R.saved>0?`Splitting: <code>${R.unsplit} → ${R.unsplit-R.saved} pallets</code> by moving full layers of ${R.splits} ${R.splits===1?'group':'groups'} into spare room on another pallet.`:R.lines.some(l=>l.items.some(x=>x.split))?'Only the shared layer takes cartons away from the rest of their product; no other splitting was needed.':'Splitting would not save a pallet here, so every leftover stays together.')}
+  if(showC&&R.cons)s.push(`Containers: <code>${R.floor.n} × ${R.tiers} = ${R.slots}</code> positions each, also capped at ${fW(R.con.kg)} payload → ${R.cons}.`);
+  $('sum').innerHTML=s.map(x=>`<li>${x}</li>`).join('');
+  // chips
+  $('chips').innerHTML=custs.map((c,i)=>`<span class="chip${Math.abs(c.h-G.lim)<1&&Math.abs(c.kg-G.mk)<0.6&&(c.mix!==false)===G.mix&&(c.mp===undefined||c.mp===G.maxP)?' on':''}"><button type="button" data-i="${i}">${esc(c.n)} · ${esc(fL(c.h))}${c.mix===false?' · no mixing':c.mp?` · max ${c.mp} products`:''}</button><button type="button" class="x" data-x="${i}" aria-label="Remove ${esc(c.n)}">×</button></span>`).join('')||'<span class="note">No saved customers yet.</span>';
+  $('fposNote').textContent=R.geoN?`Calculated from the container and pallet size: ${R.geoN}.${R.floor&&R.floor.ov?' Clear the box to use that.':''}`:'';
+  drawAll();save();
+}
+
+function crate(x,y,w,h,i,op){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${COL(i)}" stroke="rgba(0,0,0,.35)" stroke-width="1"${op?' opacity=".5"':''}/>`+(w>14&&h>10&&!op?`<rect x="${x+w*0.44}" y="${y}" width="${w*0.12}" height="${h}" fill="var(--tape)"/>`:'')}
+
+function drawSide(){
+  const s=$('side'),W=s.clientWidth,H=s.clientHeight;if(!W||!R)return;
+  const G=R.G,L=R.lines[sel],nar=W<420,m={l:8,r:nar?92:118,t:26,b:30};
+  const top=Math.max(G.limAbs,L?L.h:0)*1.06;
+  const k=Math.min((W-m.l-m.r)/G.uLen,(H-m.t-m.b)/top);
+  const x0=m.l+((W-m.l-m.r)-G.uLen*k)/2,y0=H-m.b,px=x0+G.ov*k,pw=G.pl*k,ph=G.ph*k;
+  let o=`<line x1="0" x2="${W}" y1="${y0}" y2="${y0}" stroke="var(--ink)" stroke-width="2"/>`;
+  const td=ph*0.22,bb=ph*0.18,bw=Math.max(pw*0.11,4);
+  o+=`<rect x="${px}" y="${y0-bb}" width="${pw}" height="${bb}" fill="var(--pine)" stroke="var(--pined)"/>`;
+  for(const f of [0,0.5,1])o+=`<rect x="${px+(pw-bw)*f}" y="${y0-ph+td}" width="${bw}" height="${ph-td-bb}" fill="var(--pine)" stroke="var(--pined)"/>`;
+  o+=`<rect x="${px}" y="${y0-ph}" width="${pw}" height="${td}" fill="var(--pine)" stroke="var(--pined)"/>`;
+  if(L){
+    let y=y0-ph;
+    for(const it of L.items){
+      if(it.shared){
+        const ch=it.h*k;y-=ch;const lay=it.lay;
+        const strips=lay.dir==='L'?lay.strips:[lay.strips[0]],base=lay.dir==='L'?(G.uLen-lay.used)/2:0;
+        for(const st of strips){const fr=st.pat.blocks.filter(b=>b.y===0),u=Math.max(...fr.map(b=>b.x+b.c*b.cw)),o2=lay.dir==='L'?base+st.off:(G.uLen-u)/2;
+          const sh=R.F[st.i].h*k;for(const b of fr)for(let q=0;q<b.c;q++)o+=crate(x0+(o2+b.x+q*b.cw)*k,y+ch-sh,b.cw*k,sh,st.i,0);
+          if(ch>=18&&(lay.dir==='W'||st.len*k>=16))o+=`<text class="lt" x="${x0+(o2+u/2)*k}" y="${y+ch/2+5}" text-anchor="middle">${lay.dir==='L'?LET(st.i):it.shared.map(z=>LET(z.i)).join('+')}</text>`}
+        continue}
+      const f=R.F[it.i],front=f.pat.blocks.filter(b=>b.y===0);
+      const used=Math.max(...front.map(b=>b.x+b.c*b.cw)),off=(G.uLen-used)/2,ch=f.h*k;
+      for(let j=0;j<it.layers;j++){
+        y-=ch;const part=it.partial&&j===it.layers-1;
+        let cnt=0;const want=part?Math.max(1,Math.round((it.c%f.perLayer)/f.perLayer*front.reduce((s,b)=>s+b.c,0))):Infinity;
+        const bx=[];for(const b of front)for(let q=0;q<b.c;q++){if(cnt++>=want)break;bx.push([b.x+q*b.cw,b.cw])}const sh=part&&bx.length?(used-(bx[bx.length-1][0]+bx[bx.length-1][1]))/2:0;for(const [bx0,bw0] of bx)o+=crate(x0+(off+sh+bx0)*k,y,bw0*k,ch,it.i,0);
+      }
+      const mid=y+it.layers*ch/2;
+      if(it.layers*ch>=20)o+=`<text class="lt" x="${x0+(off+front[0].cw/2)*k}" y="${mid+5}" text-anchor="middle">${LET(it.i)}</text>`;
+    }
+  }
+  const h=L?L.h:G.ph,yT=y0-h*k,yL=y0-G.limAbs*k,dx=x0+G.uLen*k+14;
+  o+=`<line x1="${dx}" x2="${dx}" y1="${yT}" y2="${y0}" stroke="var(--ink)"/><line x1="${dx-5}" x2="${dx+5}" y1="${yT}" y2="${yT}" stroke="var(--ink)"/><line x1="${dx-5}" x2="${dx+5}" y1="${y0}" y2="${y0}" stroke="var(--ink)"/>`;
+  o+=`<text x="${dx+9}" y="${Math.max(yT+16,yL+34)}">${fL(h)}</text><text x="${dx+9}" y="${Math.max(yT+34,yL+52)}" style="fill:var(--mut)">loaded</text>`;
+  o+=`<line x1="0" x2="${W}" y1="${yL}" y2="${yL}" stroke="var(--sig)" stroke-width="2" stroke-dasharray="8 5"/>`;
+  o+=`<text class="lim" x="${W-4}" y="${yL-8}" text-anchor="end">${h>G.limAbs+0.5?'Over ':''}limit ${fL(G.lim)}</text>`;
+  if(!G.inc)o+=`<text x="${x0}" y="${y0+22}" style="fill:var(--mut)">limit measured above pallet</text>`;
+  s.innerHTML=o;
+}
+
+function drawPat(i){
+  const s=$('pat'+i);if(!s||!R)return;const W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const G=R.G,f=R.F[i],m=6,k=Math.min((W-2*m)/G.uLen,(H-2*m)/G.uWid),x0=(W-G.uLen*k)/2,y0=(H-G.uWid*k)/2;
+  let o=G.ov>0?`<rect x="${x0}" y="${y0}" width="${G.uLen*k}" height="${G.uWid*k}" fill="none" stroke="var(--mut)" stroke-dasharray="3 3"/>`:'';
+  const px=x0+G.ov*k,py=y0+G.ov*k;
+  o+=`<rect x="${px}" y="${py}" width="${G.pl*k}" height="${G.pw*k}" fill="var(--pine)" stroke="var(--pined)"/>`;
+  if(f.perLayer){
+    const bl=f.pat.blocks,usedL=Math.max(...bl.map(b=>b.x+b.c*b.cw)),usedW=Math.max(...bl.map(b=>b.y+b.r*b.ch)),ox=(G.uLen-usedL)/2,oy=(G.uWid-usedW)/2;
+    for(const b of bl)for(let a=0;a<b.c;a++)for(let j=0;j<b.r;j++)o+=`<rect x="${x0+(ox+b.x+a*b.cw)*k}" y="${y0+(oy+b.y+j*b.ch)*k}" width="${b.cw*k}" height="${b.ch*k}" fill="${COL(i)}" stroke="rgba(0,0,0,.35)"/>`;
+  }
+  s.innerHTML=o;
+}
+
+function drawCont(){
+  const s=$('cont'),W=s.clientWidth,H=s.clientHeight;if(!W||!R||!R.con||!R.con.L||!R.floor)return;
+  const c=R.con,m={l:4,r:4,t:10,b:30},k=Math.min((W-m.l-m.r)/c.L,(H-m.t-m.b)/c.W),cw=c.L*k,chh=c.W*k,x0=(W-cw)/2,y0=m.t+((H-m.t-m.b)-chh)/2;
+  let o=`<rect x="${x0}" y="${y0}" width="${cw}" height="${chh}" fill="color-mix(in srgb,var(--blue) 8%,var(--bg))" stroke="var(--blue)" stroke-width="3"/>`;
+  const fill=R.cs[0]?R.cs[0].n:0;let n=0;
+  const slots=[];for(const b of R.floor.blocks)for(let i=0;i<b.c;i++)for(let j=0;j<b.r;j++)slots.push({x:b.x+i*b.cw,y:b.y+j*b.ch,w:b.cw,h:b.ch});
+  slots.sort((a,b)=>a.x-b.x||a.y-b.y);
+  if(R.floor.ov){if(R.floor.n<=slots.length)slots.length=R.floor.n;else{slots.length=0;const cols=Math.ceil(R.floor.n/2);for(let i=0;i<R.floor.n;i++)slots.push({x:(i>>1)*c.L/cols,y:(i%2)*c.W/2,w:c.L/cols,h:c.W/2})}}
+  for(const p of slots){
+    const t=Math.min(R.tiers,Math.max(0,fill-n*R.tiers));n++;
+    const x=x0+p.x*k+1,y=y0+p.y*k+1,w=p.w*k-2,h=p.h*k-2;
+    o+=t?`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="var(--c0)" stroke="rgba(0,0,0,.35)" rx="2"/>`+(t>1&&w>12?`<rect x="${x+3}" y="${y+3}" width="${w-6}" height="${h-6}" fill="none" stroke="rgba(0,0,0,.35)" rx="2"/>`:''):`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="var(--mut)" stroke-dasharray="3 3" rx="2"/>`;
+  }
+  o+=`<text x="${x0}" y="${y0+chh+22}" style="fill:var(--mut)">Front wall</text><text x="${x0+cw}" y="${y0+chh+22}" text-anchor="end" style="fill:var(--mut)">Doors</text>`;
+  s.innerHTML=o;
+}
+
+function drawAll(){drawSide();prods.forEach((p,i)=>drawPat(i));drawCont()}
+const ro=new ResizeObserver(drawAll);
+for(const id of ['side','cont','pats'])ro.observe($(id));
+
+function save(){try{const st={custs,prods,floorOv};for(const el of $('ctl').elements)if(el.id&&el.id!=='cname'&&el.id!=='fpos'&&el.id!=='libq'&&!el.dataset.i)st[el.id]=el.type==='checkbox'?el.checked:el.value;localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+function load(){try{const st=JSON.parse(localStorage.getItem(KEY)||'null');if(!st)return;
+  if(Array.isArray(st.custs))custs=st.custs.filter(c=>c&&typeof c.n==='string'&&isFinite(c.h)&&isFinite(c.kg));
+  if(Array.isArray(st.prods)){const ok=st.prods.filter(p=>p&&typeof p.n==='string'&&['q','L','W','H','kg','cm'].every(f=>isFinite(p[f])));if(ok.length)prods=ok.map(p=>({n:p.n,q:+p.q,L:+p.L,W:+p.W,H:+p.H,kg:+p.kg,cm:+p.cm,up:!!p.up,lib:typeof p.lib==='string'?p.lib:undefined}))}
+  if(st.floorOv&&typeof st.floorOv==='object'){floorOv={};for(const k in st.floorOv){const v=Math.round(+st.floorOv[k]);if(CON.some(c=>c.id===k)&&v>0)floorOv[k]=v}}
+  for(const id in st){const el=$(id);if(!el||!el.form||id==='fpos')continue;if(el.type==='checkbox')el.checked=!!st[id];else el.value=st[id]}}catch(e){}}
+
+let prevL='mm',prevW='kg';
+$('uL').addEventListener('change',()=>{const f=LF[prevL]/LF[uL()];for(const el of document.querySelectorAll('[data-k=len]'))if(el.value!=='')el.value=uL()==='mm'?Math.round(el.value*f):r1(el.value*f);prevL=uL();renderProds();render();renderLib()});
+$('uW').addEventListener('change',()=>{const f=WF[prevW]/WF[uW()];for(const el of document.querySelectorAll('[data-k=wt]'))if(el.value!=='')el.value=r1(el.value*f);prevW=uW();renderProds();render();renderLib()});
+$('pT').addEventListener('change',()=>{const p=PAL.find(x=>x.id===$('pT').value);if(p&&p.L){setL('pL',p.L);setL('pW',p.W);setL('pH',p.H);setW('pKg',p.kg)}render()});
+for(const id of ['pL','pW','pH','pKg'])$(id).addEventListener('input',()=>{$('pT').value='cus'});
+$('ctl').addEventListener('input',e=>{const t=e.target;
+  if(t.dataset.i!==undefined){const p=prods[+t.dataset.i],f=t.dataset.f;if(!p)return;
+    if(f==='n')p.n=t.value;else if(f==='up')p.up=t.checked;else{const v=parseFloat(t.value);const x=isFinite(v)?v:0;p[f]=t.dataset.u==='l'?x*LF[uL()]:t.dataset.u==='w'?x*WF[uW()]:Math.max(0,Math.round(x))}
+    render();refreshSave();return}
+  if(t.id==='libq'){renderLib();return}
+  if(!['uL','uW','pT','cname'].includes(t.id))render();if(t.dataset.i!==undefined)refreshSave()});
+$('ctl').addEventListener('change',e=>{if((e.target.type==='checkbox'&&e.target.dataset.i===undefined)||e.target.id==='kT'){if(e.target.id==='kT')syncFloor();render()}});
+$('fpos').addEventListener('input',()=>{const v=Math.round(+$('fpos').value);if(v>0)floorOv[$('kT').value]=v;else delete floorOv[$('kT').value]});
+$('ctl').addEventListener('submit',e=>e.preventDefault());
+$('prods').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b||prods.length<2)return;prods.splice(+b.dataset.rm,1);sel=-1;renderProds();render()});
+$('addp').addEventListener('click',()=>{prods.push({n:'Product '+LET(prods.length),q:100,L:400,W:300,H:250,kg:8,up:true,cm:0});renderProds();render();$('pn'+(prods.length-1)).focus()});
+$('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-j]');if(!tr)return;sel=+tr.dataset.j;render()});
+$('tb').addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-j]');if(!tr||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();sel=+tr.dataset.j;render();const n=$('tb').querySelector(`tr[data-j="${sel}"]`);if(n)n.focus()});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.x!==undefined){custs.splice(+b.dataset.x,1)}else{const c=custs[+b.dataset.i];setL('lim',c.h);setW('maxKg',c.kg);$('inc').checked=c.inc!==false;$('mix').checked=c.mix!==false;if(c.mp!==undefined)$('maxp').value=c.mp}sel=-1;render()});
+$('addc').addEventListener('click',()=>{const n=$('cname').value.trim();if(!n){$('cname').focus();return}custs.push({n,h:mm('lim'),kg:kg('maxKg'),inc:$('inc').checked,mix:$('mix').checked,mp:Math.max(0,Math.round(num('maxp')))});$('cname').value='';render()});
+$('cname').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('addc').click()}});
+$('reset').addEventListener('click',()=>{for(const id in DEF){const el=$(id);if(el.type==='checkbox')el.checked=DEF[id];else el.value=DEF[id]}prevL='mm';prevW='kg';custs=clone(SAMPLE);prods=clone(SPROD);floorOv={...FLOOR};syncFloor();sel=-1;renderProds();render()});
+$('copy').addEventListener('click',async()=>{
+  const G=R.G;
+  const t=[`Limits: ${fL(G.lim)}${G.inc?' incl. pallet':' above pallet'}, max ${fW(G.mk)} gross, ${$('pT').selectedOptions[0].text}`,
+  ...prods.map((p,i)=>`${LET(i)} ${p.n}: ${fmt(p.q)} cartons ${fL(p.L)} × ${fL(p.W)} × ${fL(p.H)}, ${fW(p.kg)}, ${fmt(R.F[i].per)} per pallet`),'',
+  ...R.lines.map(l=>`${l.name}: ${fmt(l.n)} × [${agg(l.items).map(x=>LET(x.i)+' '+fmt(x.c)).join(' + ')}], ${fL(l.h)}, ${fW(l.kg)}${l.flags.length?' – '+l.flags.join('; '):''}`),
+  `Total: ${fmt(R.pallets)} pallets (${R.mixN} mixed), ${fW(R.tot)}`+(R.con&&R.con.L&&R.cons?`, ${R.cons} × ${R.con.n}`:'')].join('\n');
+  try{await navigator.clipboard.writeText(t);$('copyMsg').textContent='Plan copied.'}catch(e){$('copyMsg').textContent='Copy was blocked by the browser.'}
+});
+
+// ---- saved products: shared database when the page has one, otherwise this browser
+const LKEY='pallet-lib-v1';
+let db=null,canW=null,lib=[],libReady=false,libRO=false;const busy={};
+const cleanP=d=>{if(!d||typeof d.n!=='string'||!d.n.trim())return null;const o={n:d.n.trim().slice(0,120)};for(const f of ['L','W','H','kg','cm']){const v=+d[f];if(!isFinite(v)||v<0)return null;o[f]=v}if(!(o.L>0&&o.W>0&&o.H>0))return null;o.cm=Math.round(o.cm);o.up=!!d.up;return o};
+const findLib=p=>lib.find(e=>e.id===p.lib)||lib.find(e=>e.n.toLowerCase()===String(p.n).trim().toLowerCase());
+const same=(p,e)=>!!e&&String(p.n).trim()===e.n&&['L','W','H','kg','cm'].every(f=>Math.abs(p[f]-e[f])<0.05)&&!!p.up===e.up;
+const canSave=()=>canW!==false&&!libRO&&libReady;
+const libNote=t=>{$('libMsg').textContent=t};
+function refreshSave(){
+  for(const b of document.querySelectorAll('[data-save]')){
+    const p=prods[+b.dataset.save];if(!p)continue;const e=findLib(p);
+    b.hidden=!canSave();
+    if(!String(p.n).trim()){b.disabled=true;b.textContent='Name it to save'}
+    else if(same(p,e)){b.disabled=true;b.textContent='Saved in list'}
+    else{b.disabled=!!busy[e?e.id:'new'];b.textContent=e?'Update saved product':'Save to list'}
+  }
+}
+function renderLib(){
+  const q=$('libq').value.trim().toLowerCase(),u=uL()==='in'?'in':uL();
+  const rows=lib.filter(e=>!q||e.n.toLowerCase().includes(q)).sort((a,b)=>a.n.localeCompare(b.n));
+  $('lib').innerHTML=rows.length?rows.map(e=>`<li><div><b>${esc(e.n)}</b><span>${dL(e.L)} × ${dL(e.W)} × ${dL(e.H)} ${u} · ${esc(fW(e.kg))}${e.up?'':' · can tip'}${e.cm?` · max ${e.cm} layers`:''}</span></div><button type="button" data-add="${esc(e.id)}">Add</button>${canSave()?`<button type="button" class="del" data-del="${esc(e.id)}" aria-label="Delete ${esc(e.n)} from the list">Delete</button>`:'<span></span>'}</li>`).join('')
+    :`<li class="empty">${!libReady?'Loading saved products…':q?'No saved product matches that name.':canSave()?'No saved products yet. Fill in a product below and press Save to list.':'No saved products yet.'}</li>`;
+  refreshSave();
+}
+function failMsg(e,what){const c=e&&e.code;
+  if(c==='invalid_argument'){libRO=true;renderLib();return 'You can pick saved products, but your access to this page does not let you change the list.'}
+  if(c==='quota_exceeded')return 'The saved list is full. Delete products you no longer load, then try again.';
+  return `Couldn't ${what} just now. Try again in a moment.`}
+async function saveProd(i){
+  const p=prods[i];if(!p||!String(p.n).trim())return;const e=findLib(p),key=e?e.id:'new';if(busy[key])return;
+  const data={n:String(p.n).trim().slice(0,120),L:p.L,W:p.W,H:p.H,kg:p.kg,up:!!p.up,cm:p.cm||0,at:Date.now()};
+  busy[key]=true;refreshSave();
+  try{
+    if(db){const ref=e?db.collection('products').doc(e.id):db.collection('products').doc();await ref.set(data);p.lib=ref.id;
+      const o=cleanP(data);const k=lib.findIndex(x=>x.id===ref.id);if(k>=0)lib[k]={...o,id:ref.id};else lib.push({...o,id:ref.id})}
+    else{const id=e?e.id:'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);const o={...cleanP(data),id};const k=lib.findIndex(x=>x.id===id);if(k>=0)lib[k]=o;else lib.push(o);p.lib=id;localStorage.setItem(LKEY,JSON.stringify(lib))}
+    libNote(`${e?'Updated':'Saved'} ${data.n}.`);save();
+  }catch(err){libNote(failMsg(err,'save it'))}
+  finally{delete busy[key];renderLib()}
+}
+async function delProd(id){
+  const e=lib.find(x=>x.id===id);if(!e||busy[id])return;busy[id]=true;
+  try{if(db)await db.collection('products').doc(id).delete();lib=lib.filter(x=>x.id!==id);if(!db)localStorage.setItem(LKEY,JSON.stringify(lib));libNote(`Deleted ${e.n} from the list. Products already on this order stay.`)}
+  catch(err){libNote(failMsg(err,'delete it'))}
+  finally{delete busy[id];renderLib()}
+}
+$('lib').addEventListener('click',ev=>{
+  const a=ev.target.closest('[data-add]'),d=ev.target.closest('[data-del]');
+  if(a){const e=lib.find(x=>x.id===a.dataset.add);if(!e)return;prods.push({n:e.n,q:0,L:e.L,W:e.W,H:e.H,kg:e.kg,up:e.up,cm:e.cm,lib:e.id});sel=-1;renderProds();render();const el=$('pq'+(prods.length-1));if(el){el.focus();el.select()}libNote(`Added ${e.n}. Enter how many cartons.`);return}
+  if(d){if(d.classList.contains('cf')){delProd(d.dataset.del);return}
+    d.classList.add('cf');d.textContent='Confirm';setTimeout(()=>{if(d.isConnected){d.classList.remove('cf');d.textContent='Delete'}},4000)}
+});
+$('prods').addEventListener('click',ev=>{const b=ev.target.closest('[data-save]');if(b)saveProd(+b.dataset.save)});
+function localLib(){
+  try{lib=(JSON.parse(localStorage.getItem(LKEY)||'[]')||[]).map(d=>{const o=cleanP(d);return o&&d&&typeof d.id==='string'?{...o,id:d.id}:null}).filter(Boolean)}catch(e){lib=[]}
+  libReady=true;$('libSrc').textContent='Saved in this browser only';renderLib();
+}
+(async()=>{
+  const c=window.claude;
+  try{db=c&&c.use?await c.use('db'):null}catch(e){db=null}
+  if(!db){localLib();return}
+  try{const u=await c.use('user');if(u&&u.can){const v=await u.can('data.write');if(v===false||v===true)canW=v}}catch(e){}
+  $('libSrc').textContent='Shared with everyone who can open this page';
+  if(canW===false)libNote('You can pick saved products. Saving or deleting needs Contributor access to this page.');
+  const t=setTimeout(()=>{if(!libReady){libReady=true;libNote("Saved products can't be reached yet. They'll appear when the connection comes back.");renderLib()}},10000);
+  db.collection('products').limit(1000).onSnapshot(snap=>{
+    lib=snap.docs.map(d=>{const o=cleanP(d.data());return o?{...o,id:d.id}:null}).filter(Boolean);
+    if(!snap.metadata.fromCache){clearTimeout(t);if(/reached/.test($('libMsg').textContent))libNote('')}
+    libReady=true;renderLib();
+  },err=>{clearTimeout(t);libReady=true;libRO=true;libNote("Saved products aren't available right now.");renderLib()});
+})();
+
+load();prevL=uL();prevW=uW();syncFloor();renderProds();render();
+}
+</script>
+</body>
+</html>
